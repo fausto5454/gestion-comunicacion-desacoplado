@@ -21,6 +21,22 @@ const escala = { "AD": 4, "A": 3, "B": 2, "C": 1, "": 0 };
 const inversa = { 4: "AD", 3: "A", 2: "B", 1: "C", 0: "-" };
 const normalizarID = (t) => t ? String(t).trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
 
+const CONCLUSIONES_DEFAULT = {
+  AD: "Felicitaciones, lograste superar el nivel previsto y demostraste dominio destacado en la competencia.",
+  A: "Felicitaciones, lograste la competencia prevista evidenciando el desempeño esperado.",
+  B: "El estudiante está en proceso de lograr la competencia y requiere acompañamiento y mayor práctica.",
+  C: "No cuenta con evidencia para determinar el logro"
+};
+
+const resolverConclusionSiagie = (nota, textoEditado = "") => {
+  const personalizado = String(textoEditado || "").trim();
+  if (personalizado) return personalizado;
+
+  const nivel = String(nota || "").trim().toUpperCase();
+  if (!nivel || nivel === "-") return "";
+  return CONCLUSIONES_DEFAULT[nivel] || "";
+};
+
 const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion }) => {
   const [grado, setGrado] = useState(""); 
   const [area, setArea] = useState("");
@@ -231,7 +247,13 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
 
     return estadoAlumno === estadoObjetivo;
   });
-}, [alumnosOrdenados, filtroEstado, dnis, estadosAlumnos]);
+  }, [alumnosOrdenados, filtroEstado, dnis, estadosAlumnos]);
+
+  const alumnosValidos = useMemo(() => {
+    return (alumnosFiltrados || [])
+      .map((item) => (typeof item === 'string' ? item : item?.nombre))
+      .filter((nombre) => nombre && String(nombre).trim());
+  }, [alumnosFiltrados]);
 
   const calcularPromedio = (nombre, compIdx) => {
     const idEst = normalizarID(nombre);
@@ -416,6 +438,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     { v: "SEXO", s: estiloVerdeEncabezado },
     { v: "APELLIDOS Y NOMBRES", s: estiloVerdeEncabezado }
   ];
+
   competencias.forEach(c => {
     h1.push(
       { v: String(c || "").toUpperCase(), s: estiloCompetenciaEncabezado },
@@ -526,6 +549,149 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     rows.push(row);
   });
 
+  const filasSiagie = [];
+    const filaCabSiagie = ["N° ORDEN", "SEXO", "APELLIDOS Y NOMBRES"];
+    competencias.forEach((_, idxComp) => {
+      const codigo = String(idxComp + 1).padStart(2, "0");
+      filaCabSiagie.push(codigo, "");
+    });
+    filasSiagie.push(filaCabSiagie);
+
+    const filaSubSiagie = ["", "", ""];
+    competencias.forEach(() => {
+      filaSubSiagie.push("NL", "Conclusión descriptiva de la competencia");
+    });
+    filasSiagie.push(filaSubSiagie);
+
+    alumnosValidos.forEach((nombreRaw, idxAlumno) => {
+      const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
+      const valSexo = String(generos[nombreFull] || "-").toUpperCase();
+      const filaAlumnoSiagie = [idxAlumno + 1, valSexo, nombreFull];
+
+      competencias.forEach((_, cIdx) => {
+        const promedioRaw = calcularPromedio(dniAlumno, cIdx);
+        const nl = promedioRaw && String(promedioRaw).trim() !== "-"
+          ? String(promedioRaw).trim().toUpperCase()
+          : "";
+
+        const claveEditada = `${dniAlumno}-${cIdx}-${bimestreSeleccionado}`;
+        const textoEditado = typeof conclusionesEditadas !== "undefined"
+          ? conclusionesEditadas?.[claveEditada] || ""
+          : "";
+        const conclusion = nl ? resolverConclusionSiagie(nl, textoEditado) : "";
+
+        filaAlumnoSiagie.push(nl, conclusion);
+      });
+
+      filasSiagie.push(filaAlumnoSiagie);
+    });
+
+    const wsSiagie = XLSX.utils.aoa_to_sheet(filasSiagie);
+
+    const estiloSiagieCab = {
+      font: { bold: true, sz: 9, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "00A859" } },
+      border: borderThin,
+      alignment: { horizontal: "center", vertical: "center", wrapText: true }
+    };
+
+    const estiloSiagieSub = {
+      font: { bold: true, sz: 8, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "047857" } },
+      border: borderThin,
+      alignment: { horizontal: "center", vertical: "center", wrapText: true }
+    };
+
+    const estiloSiagieCentro = {
+      font: { sz: 8 },
+      border: borderThin,
+      alignment: { horizontal: "center", vertical: "center" }
+    };
+
+    const estiloSiagieOrdenCab = {
+      ...estiloSiagieCab,
+      fill: { fgColor: { rgb: "059669" } }
+    };
+
+    const estiloSiagieOrdenDato = {
+      ...estiloSiagieCentro,
+      fill: { fgColor: { rgb: "E6F4EA" } },
+      font: { sz: 8, bold: true, color: { rgb: "065F46" } }
+    };
+
+    const estiloSiagieNombre = {
+      font: { sz: 8, bold: true },
+      border: borderThin,
+      alignment: { horizontal: "left", vertical: "center" }
+    };
+
+    const estiloSiagieConclusion = {
+      font: { sz: 9 },
+      border: borderThin,
+      alignment: { horizontal: "left", vertical: "center", wrapText: true }
+    };
+
+    for (let r = 0; r < filasSiagie.length; r++) {
+      for (let c = 0; c < filasSiagie[r].length; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!wsSiagie[ref]) wsSiagie[ref] = { t: "s", v: "" };
+
+        if (r === 0) {
+          wsSiagie[ref].s = c === 0 ? estiloSiagieOrdenCab : estiloSiagieCab;
+        } else if (r === 1) {
+          wsSiagie[ref].s = c === 0 ? estiloSiagieOrdenCab : estiloSiagieSub;
+        } else if (c === 0) {
+          wsSiagie[ref].s = estiloSiagieOrdenDato;
+        } else if (c === 1) {
+          const valSexoCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
+          const colorSexo = valSexoCelda === "M" ? "FF00FF" : (valSexoCelda === "H" ? "0000FF" : "000000");
+          wsSiagie[ref].s = {
+            ...estiloSiagieCentro,
+            font: { sz: 8, bold: true, color: { rgb: colorSexo } }
+          };
+        } else if (c === 2) {
+          wsSiagie[ref].s = estiloSiagieNombre;
+        } else if (c % 2 === 1) {
+          // Columna NL (índices impares a partir de 3: 3, 5, 7...)
+          const notaCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
+          const colorNota = coloresCalificaciones[notaCelda] || "000000";
+          wsSiagie[ref].s = {
+            ...estiloSiagieCentro,
+            font: { sz: 8, bold: true, color: { rgb: colorNota } }
+          };
+        } else {
+          // Columna Conclusión descriptiva de la competencia (índices pares >= 4: 4, 6, 8...)
+          wsSiagie[ref].s = estiloSiagieConclusion;
+        }
+      }
+    }
+
+    wsSiagie["!merges"] = [
+      { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+      { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+      { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } }
+    ];
+    competencias.forEach((_, idxComp) => {
+      const colInicio = 3 + idxComp * 2;
+      wsSiagie["!merges"].push({
+        s: { r: 0, c: colInicio },
+        e: { r: 0, c: colInicio + 1 }
+      });
+    });
+
+    wsSiagie["!cols"] = [
+      { wch: 7 },
+      { wch: 7 },
+      { wch: 37 },
+      ...competencias.flatMap(() => [{ wch: 6 }, { wch: 56 }])
+    ];
+
+    wsSiagie["!rows"] = Array.from({ length: filasSiagie.length }, (_, rIdx) => {
+      if (rIdx === 0) return { hpt: 24 };
+      if (rIdx === 1) return { hpt: 26 };
+      return { hpt: 26 };
+    });
+
   const ws = XLSX.utils.aoa_to_sheet(rows);
 
   // 4. MERGES ESTRATÉGICOS
@@ -577,9 +743,10 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
   }
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "REGISTRO");
-  XLSX.writeFile(wb, `Registro Auxiliar 2026 - ${grado || ''} - ${area || ''}.xlsx`);
-};
+    XLSX.utils.book_append_sheet(wb, ws, "REGISTRO");
+    XLSX.utils.book_append_sheet(wb, wsSiagie, "SIAGIE");
+    XLSX.writeFile(wb, `Registro Auxiliar 2026 - ${grado || ''} - ${area || ''}.xlsx`);
+ };
  
  const handleGuardarTodo = async () => {
   if (!grado || !area || !bimestre || loading) return;

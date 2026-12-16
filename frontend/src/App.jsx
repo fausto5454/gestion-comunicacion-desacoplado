@@ -87,9 +87,15 @@ const App = () => {
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-slate-50 text-slate-600 font-medium">
-        Cargando SIGESCOM 2026...
-      </div>
+     <div className="h-screen flex items-center justify-center bg-slate-50 text-green-600 font-bold text-1xl md:text-3xl">
+     <span>
+    ¡BIENVENIDO A{" "}
+    <span className="text-blue-700 font-extrabold">
+      SIGESA
+    </span>
+    : Sistema Web al servicio de todos!
+    </span>
+    </div>
     );
   }
 

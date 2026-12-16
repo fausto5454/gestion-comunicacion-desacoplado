@@ -97,7 +97,7 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
                 </button>
             </div>
             {/* Navegación */}
-            <nav className="flex-grow p-5 space-y-1 overflow-y-auto custom-scrollbar">
+            <nav className="flex-grow p-3 space-y-0 overflow-y-auto custom-scrollbar">
                 {filteredNavItems.map((item) => {
                     const hasChildren = !!item.children;
                     const isOpen = openMenus[item.name];
@@ -125,7 +125,7 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
 
                             {/* Submenús */}
                             {hasChildren && isOpen && (
-                                <div className="ml-10 space-y-1 border-l border-gray-800 pl-2 transition-all duration-300">
+                                <div className="ml-10 space-y-0 border-l border-gray-800 pl-2 transition-all duration-300">
                                     {item.filteredChildren.map((child) => (
                                         <button
                                             key={child.view}
@@ -134,7 +134,7 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
                                                 if (window.innerWidth < 768) setIsSidebarOpen(false);
                                             }}
                                             className={`flex items-center w-full px-1 py-2 rounded-lg text-xs font-medium transition-colors
-                                            ${currentView === child.view ? 'text-green-400 bg-gray-600' : 'text-gray-500 hover:text-gray-200 hover:bg-gray-800'}`}
+                                            ${currentView === child.view ? 'text-green-400 bg-gray-600' : 'text-gray-300 hover:text-gray-200 hover:bg-gray-800'}`}
                                             >
                                             <child.icon className="w-4 h-4 mr-2" />
                                             {child.name}

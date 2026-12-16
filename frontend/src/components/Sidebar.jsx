@@ -87,9 +87,9 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
             <div className="p-4 flex items-center justify-between border-b-2 border-gray-400 border-gl">
                 <div className="flex items-center justify-center w-full">
                  <img 
-                   src="/sigescom.png" 
-                   alt="Logo SIGESCOM 2079" 
-                   className="w-[100px] md:w-[140px] h-auto object-contain transition-all duration-300"
+                   src="/sigesa.png" 
+                   alt="Logo SIGESA" 
+                   className="w-full max-w-[250px] max-h-24 object-contain transition-all duration-300"
                     />
                   </div>
                  <button className="md:hidden text-gray-400" onClick={() => setIsSidebarOpen(false)}>

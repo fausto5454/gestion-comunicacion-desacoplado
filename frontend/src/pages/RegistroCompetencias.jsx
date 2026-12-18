@@ -287,7 +287,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     return bimestres[num] || "1° BIMESTRE";
    };
 
-  const exportarExcel = (bimestreSeleccionado = bimestre) => {
+ const exportarExcel = async (bimestreSeleccionado = bimestre) => {
   // 1. OBTENCIÓN Y FILTRADO DE ESTUDIANTES SEGÚN FILTRO ACTIVO EN PANTALLA
   const alumnosValidos = alumnosFiltrados
     .map((item) => (typeof item === 'string' ? item : item?.nombre))
@@ -430,7 +430,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
   filaInfo[colDocenteStart] = { v: `DOCENTE: ${docenteReal}`, s: { font: { bold: true, sz: 8 } } };
   rows.push(filaInfo);
 
-  // Fila separadora uniforme (evita rows.push([]))
+  // Fila separadora uniforme
   rows.push(filaVaciaUniforme());
 
   const h1 = [
@@ -549,152 +549,151 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     rows.push(row);
   });
 
+  // --- HOJA SIAGIE ---
   const filasSiagie = [];
-    const filaCabSiagie = ["N° ORDEN", "SEXO", "APELLIDOS Y NOMBRES"];
-    competencias.forEach((_, idxComp) => {
-      const codigo = String(idxComp + 1).padStart(2, "0");
-      filaCabSiagie.push(codigo, "");
-    });
-    filasSiagie.push(filaCabSiagie);
+  const filaCabSiagie = ["N° ORDEN", "SEXO", "APELLIDOS Y NOMBRES"];
+  competencias.forEach((_, idxComp) => {
+    const codigo = String(idxComp + 1).padStart(2, "0");
+    filaCabSiagie.push(codigo, "");
+  });
+  filasSiagie.push(filaCabSiagie);
 
-    const filaSubSiagie = ["", "", ""];
-    competencias.forEach(() => {
-      filaSubSiagie.push("NL", "Conclusión descriptiva de la competencia");
-    });
-    filasSiagie.push(filaSubSiagie);
+  const filaSubSiagie = ["", "", ""];
+  competencias.forEach(() => {
+    filaSubSiagie.push("NL", "Conclusión descriptiva de la competencia");
+  });
+  filasSiagie.push(filaSubSiagie);
 
-    alumnosValidos.forEach((nombreRaw, idxAlumno) => {
-      const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
-      const valSexo = String(generos[nombreFull] || "-").toUpperCase();
-      const filaAlumnoSiagie = [idxAlumno + 1, valSexo, nombreFull];
+  alumnosValidos.forEach((nombreRaw, idxAlumno) => {
+    const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
+    const valSexo = String(generos[nombreFull] || "-").toUpperCase();
+    const filaAlumnoSiagie = [idxAlumno + 1, valSexo, nombreFull];
 
-      competencias.forEach((_, cIdx) => {
-        const promedioRaw = calcularPromedio(dniAlumno, cIdx);
-        const nl = promedioRaw && String(promedioRaw).trim() !== "-"
-          ? String(promedioRaw).trim().toUpperCase()
-          : "";
+    competencias.forEach((_, cIdx) => {
+      const promedioRaw = calcularPromedio(dniAlumno, cIdx);
+      const nl = promedioRaw && String(promedioRaw).trim() !== "-"
+        ? String(promedioRaw).trim().toUpperCase()
+        : "";
 
-        const claveEditada = `${dniAlumno}-${cIdx}-${bimestreSeleccionado}`;
-        const textoEditado = typeof conclusionesEditadas !== "undefined"
-          ? conclusionesEditadas?.[claveEditada] || ""
-          : "";
-        const conclusion = nl ? resolverConclusionSiagie(nl, textoEditado) : "";
+      const claveEditada = `${dniAlumno}-${cIdx}-${bimestreSeleccionado}`;
+      const textoEditado = typeof conclusionesEditadas !== "undefined"
+        ? conclusionesEditadas?.[claveEditada] || ""
+        : "";
+      const conclusion = nl ? resolverConclusionSiagie(nl, textoEditado) : "";
 
-        filaAlumnoSiagie.push(nl, conclusion);
-      });
-
-      filasSiagie.push(filaAlumnoSiagie);
+      filaAlumnoSiagie.push(nl, conclusion);
     });
 
-    const wsSiagie = XLSX.utils.aoa_to_sheet(filasSiagie);
+    filasSiagie.push(filaAlumnoSiagie);
+  });
 
-    const estiloSiagieCab = {
-      font: { bold: true, sz: 9, color: { rgb: "FFFFFF" } },
-      fill: { fgColor: { rgb: "00A859" } },
-      border: borderThin,
-      alignment: { horizontal: "center", vertical: "center", wrapText: true }
-    };
+  const wsSiagie = XLSX.utils.aoa_to_sheet(filasSiagie);
 
-    const estiloSiagieSub = {
-      font: { bold: true, sz: 8, color: { rgb: "FFFFFF" } },
-      fill: { fgColor: { rgb: "047857" } },
-      border: borderThin,
-      alignment: { horizontal: "center", vertical: "center", wrapText: true }
-    };
+  const estiloSiagieCab = {
+    font: { bold: true, sz: 9, color: { rgb: "FFFFFF" } },
+    fill: { fgColor: { rgb: "00A859" } },
+    border: borderThin,
+    alignment: { horizontal: "center", vertical: "center", wrapText: true }
+  };
 
-    const estiloSiagieCentro = {
-      font: { sz: 8 },
-      border: borderThin,
-      alignment: { horizontal: "center", vertical: "center" }
-    };
+  const estiloSiagieSub = {
+    font: { bold: true, sz: 8, color: { rgb: "FFFFFF" } },
+    fill: { fgColor: { rgb: "047857" } },
+    border: borderThin,
+    alignment: { horizontal: "center", vertical: "center", wrapText: true }
+  };
 
-    const estiloSiagieOrdenCab = {
-      ...estiloSiagieCab,
-      fill: { fgColor: { rgb: "059669" } }
-    };
+  const estiloSiagieCentro = {
+    font: { sz: 8 },
+    border: borderThin,
+    alignment: { horizontal: "center", vertical: "center" }
+  };
 
-    const estiloSiagieOrdenDato = {
-      ...estiloSiagieCentro,
-      fill: { fgColor: { rgb: "E6F4EA" } },
-      font: { sz: 8, bold: true, color: { rgb: "065F46" } }
-    };
+  const estiloSiagieOrdenCab = {
+    ...estiloSiagieCab,
+    fill: { fgColor: { rgb: "059669" } }
+  };
 
-    const estiloSiagieNombre = {
-      font: { sz: 8, bold: true },
-      border: borderThin,
-      alignment: { horizontal: "left", vertical: "center" }
-    };
+  const estiloSiagieOrdenDato = {
+    ...estiloSiagieCentro,
+    fill: { fgColor: { rgb: "E6F4EA" } },
+    font: { sz: 8, bold: true, color: { rgb: "065F46" } }
+  };
 
-    const estiloSiagieConclusion = {
-      font: { sz: 9 },
-      border: borderThin,
-      alignment: { horizontal: "left", vertical: "center", wrapText: true }
-    };
+  const estiloSiagieNombre = {
+    font: { sz: 8, bold: true },
+    border: borderThin,
+    alignment: { horizontal: "left", vertical: "center" }
+  };
 
-    for (let r = 0; r < filasSiagie.length; r++) {
-      for (let c = 0; c < filasSiagie[r].length; c++) {
-        const ref = XLSX.utils.encode_cell({ r, c });
-        if (!wsSiagie[ref]) wsSiagie[ref] = { t: "s", v: "" };
+  const estiloSiagieConclusion = {
+    font: { sz: 9 },
+    border: borderThin,
+    alignment: { horizontal: "left", vertical: "center", wrapText: true }
+  };
 
-        if (r === 0) {
-          wsSiagie[ref].s = c === 0 ? estiloSiagieOrdenCab : estiloSiagieCab;
-        } else if (r === 1) {
-          wsSiagie[ref].s = c === 0 ? estiloSiagieOrdenCab : estiloSiagieSub;
-        } else if (c === 0) {
-          wsSiagie[ref].s = estiloSiagieOrdenDato;
-        } else if (c === 1) {
-          const valSexoCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
-          const colorSexo = valSexoCelda === "M" ? "FF00FF" : (valSexoCelda === "H" ? "0000FF" : "000000");
-          wsSiagie[ref].s = {
-            ...estiloSiagieCentro,
-            font: { sz: 8, bold: true, color: { rgb: colorSexo } }
-          };
-        } else if (c === 2) {
-          wsSiagie[ref].s = estiloSiagieNombre;
-        } else if (c % 2 === 1) {
-          // Columna NL (índices impares a partir de 3: 3, 5, 7...)
-          const notaCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
-          const colorNota = coloresCalificaciones[notaCelda] || "000000";
-          wsSiagie[ref].s = {
-            ...estiloSiagieCentro,
-            font: { sz: 8, bold: true, color: { rgb: colorNota } }
-          };
-        } else {
-          // Columna Conclusión descriptiva de la competencia (índices pares >= 4: 4, 6, 8...)
-          wsSiagie[ref].s = estiloSiagieConclusion;
-        }
+  for (let r = 0; r < filasSiagie.length; r++) {
+    for (let c = 0; c < filasSiagie[r].length; c++) {
+      const ref = XLSX.utils.encode_cell({ r, c });
+      if (!wsSiagie[ref]) wsSiagie[ref] = { t: "s", v: "" };
+
+      if (r === 0) {
+        wsSiagie[ref].s = c === 0 ? estiloSiagieOrdenCab : estiloSiagieCab;
+      } else if (r === 1) {
+        wsSiagie[ref].s = c === 0 ? estiloSiagieOrdenCab : estiloSiagieSub;
+      } else if (c === 0) {
+        wsSiagie[ref].s = estiloSiagieOrdenDato;
+      } else if (c === 1) {
+        const valSexoCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
+        const colorSexo = valSexoCelda === "M" ? "FF00FF" : (valSexoCelda === "H" ? "0000FF" : "000000");
+        wsSiagie[ref].s = {
+          ...estiloSiagieCentro,
+          font: { sz: 8, bold: true, color: { rgb: colorSexo } }
+        };
+      } else if (c === 2) {
+        wsSiagie[ref].s = estiloSiagieNombre;
+      } else if (c % 2 === 1) {
+        const notaCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
+        const colorNota = coloresCalificaciones[notaCelda] || "000000";
+        wsSiagie[ref].s = {
+          ...estiloSiagieCentro,
+          font: { sz: 8, bold: true, color: { rgb: colorNota } }
+        };
+      } else {
+        wsSiagie[ref].s = estiloSiagieConclusion;
       }
     }
+  }
 
-    wsSiagie["!merges"] = [
-      { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
-      { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
-      { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } }
-    ];
-    competencias.forEach((_, idxComp) => {
-      const colInicio = 3 + idxComp * 2;
-      wsSiagie["!merges"].push({
-        s: { r: 0, c: colInicio },
-        e: { r: 0, c: colInicio + 1 }
-      });
+  wsSiagie["!merges"] = [
+    { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+    { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+    { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } }
+  ];
+  competencias.forEach((_, idxComp) => {
+    const colInicio = 3 + idxComp * 2;
+    wsSiagie["!merges"].push({
+      s: { r: 0, c: colInicio },
+      e: { r: 0, c: colInicio + 1 }
     });
+  });
 
-    wsSiagie["!cols"] = [
-      { wch: 7 },
-      { wch: 7 },
-      { wch: 37 },
-      ...competencias.flatMap(() => [{ wch: 6 }, { wch: 56 }])
-    ];
+  wsSiagie["!cols"] = [
+    { wch: 7 },
+    { wch: 7 },
+    { wch: 37 },
+    ...competencias.flatMap(() => [{ wch: 6 }, { wch: 56 }])
+  ];
 
-    wsSiagie["!rows"] = Array.from({ length: filasSiagie.length }, (_, rIdx) => {
-      if (rIdx === 0) return { hpt: 24 };
-      if (rIdx === 1) return { hpt: 26 };
-      return { hpt: 26 };
-    });
+  wsSiagie["!rows"] = Array.from({ length: filasSiagie.length }, (_, rIdx) => {
+    if (rIdx === 0) return { hpt: 24 };
+    if (rIdx === 1) return { hpt: 26 };
+    return { hpt: 26 };
+  });
 
   const ws = XLSX.utils.aoa_to_sheet(rows);
 
-  // 4. MERGES ESTRATÉGICOS
+  // 4. MERGES ESTRATÉGICOS HOJA REGISTRO
   ws['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: colLogroIdx + 5 } },
     { s: { r: 1, c: 0 }, e: { r: 1, c: Math.min(4, colGradoStart - 1) } },
@@ -726,7 +725,6 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     { wch: 5 }
   ];
 
-  // Alturas de fila sin huecos (fila 3 ampliada para que entre todo el texto de la competencia)
   ws['!rows'] = Array.from({ length: rows.length }, (_, rIdx) => {
     if (rIdx === 0) return { hpt: 30 };
     if (rIdx === 3) return { hpt: 38 };
@@ -742,11 +740,806 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     });
   }
 
+  // 5. CONSOLIDADO ESTADÍSTICO DINÁMICO DESDE SUPABASE
+  const normalizarTexto = (txt) =>
+    String(txt || '')
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[,;.]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const normalizarSeccionKey = (gRaw, sRaw) => {
+    const combinado = `${String(gRaw || '')} ${String(sRaw || '')}`.trim();
+    const match = combinado.match(/(\d+)\s*°?\s*([A-ZÑ]*)/i);
+    if (match) {
+      const num = match[1];
+      const letra = (match[2] || '').toUpperCase();
+      return letra ? `${num}°${letra}` : `${num}°`;
+    }
+    return combinado ? combinado.toUpperCase() : '';
+  };
+
+  const ordenarSeccionesDinamico = (a, b) => {
+    const matchA = String(a).match(/(\d+)\s*°?\s*([A-ZÑ]*)/i);
+    const matchB = String(b).match(/(\d+)\s*°?\s*([A-ZÑ]*)/i);
+    const gradoA = matchA ? parseInt(matchA[1], 10) : 99;
+    const gradoB = matchB ? parseInt(matchB[1], 10) : 99;
+    if (gradoA !== gradoB) return gradoA - gradoB;
+    const secA = matchA ? (matchA[2] || '').toUpperCase() : String(a);
+    const secB = matchB ? (matchB[2] || '').toUpperCase() : String(b);
+    return secA.localeCompare(secB, 'es');
+  };
+
+  const generarTextoGradosYSecciones = (seccionesLista) => {
+    if (!Array.isArray(seccionesLista) || seccionesLista.length === 0) return '-';
+    const porGrado = {};
+    seccionesLista.forEach((secKey) => {
+      const match = String(secKey).match(/(\d+)\s*°?\s*([A-ZÑ]+)/i);
+      if (!match) return;
+      const g = `${match[1]}°`;
+      const s = match[2].toUpperCase();
+      if (!porGrado[g]) porGrado[g] = [];
+      if (!porGrado[g].includes(s)) porGrado[g].push(s);
+    });
+    const gradosKeys = Object.keys(porGrado).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    if (gradosKeys.length === 0) return seccionesLista.join(', ');
+    return gradosKeys
+      .map((g) => `${g} (${porGrado[g].sort().join('-')})`)
+      .join(', ');
+  };
+
+  const formatearNombreCompetencia = (rawComp, idx) => {
+    const base = String(rawComp || `Competencia ${idx + 1}`).trim();
+    if (!base) return `Competencia ${idx + 1}`;
+    const esTodoMayus = base === base.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(base);
+    const normalizado = esTodoMayus ? base.toLowerCase() : base;
+    return normalizado.charAt(0).toUpperCase() + normalizado.slice(1);
+  };
+
+  const construirTextoCualitativo = ({
+    secKey,
+    tituloBim,
+    totalEvalComp,
+    nAD,
+    nA,
+    nB,
+    nC,
+    pAD,
+    pA,
+    pB,
+    pC
+  }) => {
+    if (totalEvalComp === 0) {
+      return `No se registran calificaciones consolidadas en ${tituloBim} para esta competencia en ${secKey}.`;
+    }
+
+    const partes = [];
+    if (nAD > 0) partes.push(`${pAD} % de los estudiantes alcanza el logro destacado`);
+    if (nA > 0) partes.push(`${pA} % el logro esperado`);
+    if (nB > 0) partes.push(`${pB} % se encuentra en proceso`);
+    if (nC > 0) partes.push(`${pC} % se encuentra en inicio`);
+
+    let descripcion = "";
+    if (partes.length === 0) {
+      descripcion = `Los resultados en ${secKey} (${tituloBim}) no muestran niveles registrados.`;
+    } else if (partes.length === 1) {
+      descripcion = `Los resultados muestran que el ${partes[0]}.`;
+    } else {
+      const ultimo = partes.pop();
+      descripcion = `Los resultados muestran que el ${partes.join(", ")} y el ${ultimo}.`;
+    }
+
+    if (nC > 0) {
+      return `${descripcion} Por lo que se requiere fortalecer las estrategias pedagógicas para reducir este último porcentaje.`;
+    }
+    return `${descripcion} Se evidencia un avance favorable en los aprendizajes previstos para ${secKey} (${tituloBim}).`;
+  };
+
+  const extraerNotaCompetenciaFila = (filaCalif, cIdx) => {
+    if (!filaCalif || typeof filaCalif !== 'object') return '';
+    const numCompC = cIdx + 1;
+
+    const candidatos = [
+      filaCalif[`promedio_c${numCompC}`],
+      filaCalif[`prom_c${numCompC}`],
+      filaCalif[`comp_${numCompC}_prom`],
+      filaCalif[`nota_c${numCompC}`],
+      filaCalif[`c${numCompC}_prom`],
+      // Si el área tiene 1 sola competencia, también acepta logro_bimestral
+      competencias.length === 1 ? filaCalif.logro_bimestral : undefined,
+      filaCalif[`c${numCompC}_d4`],
+      filaCalif[`c${numCompC}_d3`],
+      filaCalif[`c${numCompC}_d2`],
+      filaCalif[`c${numCompC}_d1`]
+    ];
+
+    for (const val of candidatos) {
+      if (val !== undefined && val !== null) {
+        const nl = String(val).trim().toUpperCase();
+        if (['AD', 'A', 'B', 'C'].includes(nl)) return nl;
+      }
+    }
+    return '';
+  };
+
+  const consultarDatosConsolidadoSupabase = async (bimSel) => {
+    if (typeof supabase === 'undefined' || !supabase) return null;
+    try {
+      const idDocenteActual =
+        perfilUsuario?.id ||
+        perfilUsuario?.id_usuario ||
+        (typeof usuarioActual !== 'undefined' ? usuarioActual?.id : null) ||
+        null;
+
+      let qAsignaciones = supabase
+        .from('docente_asignaciones')
+        .select('id_usuario, area, grado, seccion');
+
+      if (idDocenteActual) {
+        qAsignaciones = qAsignaciones.eq('id_usuario', idDocenteActual);
+      }
+      if (area) {
+        qAsignaciones = qAsignaciones.ilike('area', String(area).trim());
+      }
+
+      const { data: asignacionesData, error: errAsig } = await qAsignaciones;
+      if (errAsig) console.warn('Error en docente_asignaciones:', errAsig);
+
+      const anioActual = typeof anioLectivo !== 'undefined' ? anioLectivo : 2026;
+      const { data: matriculasData, error: errMat } = await supabase
+        .from('matriculas')
+        .select('id_usuario, grado, seccion, anio_lectivo, dni_estudiante, apellido_paterno, apellido_materno, nombres, estado_estudiante')
+        .eq('anio_lectivo', anioActual);
+
+      if (errMat) console.warn('Error en matriculas:', errMat);
+
+      let qCalif = supabase
+        .from('calificaciones')
+        .select('*')
+        .eq('bimestre', Number(bimSel) || bimSel);
+
+      if (area) {
+        qCalif = qCalif.ilike('area', String(area).trim());
+      }
+
+      const { data: califData, error: errCal } = await qCalif;
+      if (errCal) console.warn('Error en calificaciones:', errCal);
+
+      return {
+        asignaciones: Array.isArray(asignacionesData) ? asignacionesData : [],
+        matriculas: Array.isArray(matriculasData) ? matriculasData : [],
+        calificaciones: Array.isArray(califData) ? califData : []
+      };
+    } catch (err) {
+      console.error('Error consultando Supabase para CONSOLIDADO:', err);
+      return null;
+    }
+  };
+
+  const construirHojaConsolidado = async () => {
+    const tituloBim = String(textoBimestre || bimestreSeleccionado || '').toUpperCase();
+    const gradoSafe = typeof grado !== 'undefined' ? grado : '';
+    const seccionSafe = typeof seccion !== 'undefined' ? seccion : '';
+
+    const datosSupa = await consultarDatosConsolidadoSupabase(bimestreSeleccionado);
+    const seccionesSet = new Set();
+
+    // 1. Obtener secciones activas desde docente_asignaciones (o calificaciones / matriculas / pantalla)
+    if (datosSupa?.asignaciones?.length > 0) {
+      datosSupa.asignaciones.forEach((asig) => {
+        const clave = normalizarSeccionKey(asig.grado, asig.seccion);
+        if (clave) seccionesSet.add(clave);
+      });
+    }
+
+    if (seccionesSet.size === 0 && datosSupa?.calificaciones?.length > 0) {
+      datosSupa.calificaciones.forEach((c) => {
+        const clave = normalizarSeccionKey(c.grado, c.seccion);
+        if (clave) seccionesSet.add(clave);
+      });
+    }
+
+    if (seccionesSet.size === 0) {
+      const clavePantalla = normalizarSeccionKey(gradoSafe, seccionSafe);
+      if (clavePantalla) seccionesSet.add(clavePantalla);
+    }
+
+    const seccionesActivas = Array.from(seccionesSet).sort(ordenarSeccionesDinamico);
+    if (seccionesActivas.length === 0) {
+      seccionesActivas.push('GENERAL');
+    }
+
+    const porSeccion = {};
+    seccionesActivas.forEach((secKey) => {
+      porSeccion[secKey] = {
+        secKey,
+        totalEstudiantes: 0,
+        totalEvaluados: 0,
+        noEvaluados: 0,
+        trasladados: 0,
+        evaluadosDetalle: []
+      };
+    });
+
+    // 2. Poblar porSeccion con Supabase si hay datos
+    if (datosSupa && (datosSupa.matriculas.length > 0 || datosSupa.calificaciones.length > 0)) {
+      const mapaCalifPorSecNombre = {};
+      const mapaCalifPorSec = {};
+
+      datosSupa.calificaciones.forEach((fila) => {
+        const secKey = normalizarSeccionKey(fila.grado, fila.seccion);
+        if (!secKey || !porSeccion[secKey]) return;
+        const nomNorm = normalizarTexto(fila.nombre_estudiante);
+        if (!mapaCalifPorSecNombre[secKey]) mapaCalifPorSecNombre[secKey] = {};
+        mapaCalifPorSecNombre[secKey][nomNorm] = fila;
+        if (!mapaCalifPorSec[secKey]) mapaCalifPorSec[secKey] = [];
+        mapaCalifPorSec[secKey].push(fila);
+      });
+
+      const matriculasPorSec = {};
+      datosSupa.matriculas.forEach((m) => {
+        const secKey = normalizarSeccionKey(m.grado, m.seccion);
+        if (!secKey || !porSeccion[secKey]) return;
+        if (!matriculasPorSec[secKey]) matriculasPorSec[secKey] = [];
+        matriculasPorSec[secKey].push(m);
+      });
+
+      seccionesActivas.forEach((secKey) => {
+        const grupo = porSeccion[secKey];
+        const listaMat = matriculasPorSec[secKey] || [];
+        const califSec = mapaCalifPorSec[secKey] || [];
+
+        if (listaMat.length > 0) {
+          listaMat.forEach((m) => {
+            const nombreFull = `${m.apellido_paterno || ''} ${m.apellido_materno || ''} ${m.nombres || ''}`
+              .replace(/\s+/g, ' ')
+              .trim()
+              .toUpperCase();
+            const nomNorm = normalizarTexto(nombreFull);
+            const estadoEst = String(m.estado_estudiante || 'Activo').toLowerCase().trim();
+
+            grupo.totalEstudiantes += 1;
+            if (estadoEst.includes('traslad')) {
+              grupo.trasladados += 1;
+              return;
+            }
+
+            const filaCal = mapaCalifPorSecNombre[secKey]?.[nomNorm] || null;
+            const notasComp = competencias.map((_, cIdx) => extraerNotaCompetenciaFila(filaCal, cIdx));
+            const tieneNota = notasComp.some((n) => Boolean(n));
+
+            if (tieneNota) {
+              grupo.totalEvaluados += 1;
+              grupo.evaluadosDetalle.push({
+                nombreFull,
+                dniAlumno: String(m.dni_estudiante || ''),
+                notasComp
+              });
+            } else {
+              grupo.noEvaluados += 1;
+            }
+          });
+          
+        } else {
+          // Respaldo si esa sección no tiene filas en matriculas pero sí en calificaciones
+          califSec.forEach((filaCal) => {
+            const nombreFull = String(filaCal.nombre_estudiante || '').toUpperCase().trim();
+            const notasComp = competencias.map((_, cIdx) => extraerNotaCompetenciaFila(filaCal, cIdx));
+            const tieneNota = notasComp.some((n) => Boolean(n));
+
+            grupo.totalEstudiantes += 1;
+            if (tieneNota) {
+              grupo.totalEvaluados += 1;
+              grupo.evaluadosDetalle.push({
+                nombreFull,
+                dniAlumno: '',
+                notasComp
+              });
+            } else {
+              grupo.noEvaluados += 1;
+            }
+          });
+        }
+      });
+    } else {
+      // Respaldo con datos en pantalla si no hubo respuesta de Supabase
+      const secKey = normalizarSeccionKey(gradoSafe, seccionSafe) || seccionesActivas[0];
+      const grupo = porSeccion[secKey];
+      alumnosValidos.forEach((nombreRaw) => {
+        const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
+        const notasComp = competencias.map((_, cIdx) => {
+          const rawProm = calcularPromedio(dniAlumno, cIdx);
+          const nl = rawProm ? String(rawProm).trim().toUpperCase() : '';
+          return ['AD', 'A', 'B', 'C'].includes(nl) ? nl : '';
+        });
+        grupo.totalEstudiantes += 1;
+        if (notasComp.some((n) => Boolean(n))) {
+          grupo.totalEvaluados += 1;
+          grupo.evaluadosDetalle.push({ nombreFull, dniAlumno, notasComp });
+        } else {
+          grupo.noEvaluados += 1;
+        }
+      });
+    }
+
+    const anchoResumen = 1 + (seccionesActivas.length * 2);
+    const totalColsCons = Math.max(12, anchoResumen);
+    const rowsCons = [];
+    const mergesCons = [];
+    const estiloFilaCons = {};
+    const filaVaciaC = () => Array.from({ length: totalColsCons }, () => '');
+
+    const estInst = { font: { sz: 8, color: { rgb: "6B7280" } }, alignment: { horizontal: "left", vertical: "center" } };
+    const estTit = { font: { bold: true, underline: true, sz: 12, color: { rgb: "000000" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true } };
+    const estSub = { font: { bold: true, underline: true, sz: 11, color: { rgb: "000000" } }, alignment: { horizontal: "center", vertical: "center" } };
+    const estRom = { font: { bold: true, sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
+    const estDat = { font: { sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
+    const estResRojo = { font: { bold: true, sz: 10, color: { rgb: "DC2626" } }, alignment: { horizontal: "left", vertical: "center" } };
+    const estCab = { font: { bold: true, sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center", wrapText: true } };
+    const estConc = { font: { sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "left", vertical: "center", wrapText: true } };
+    const estNumC = { font: { sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center" } };
+    const estPctC = { font: { sz: 9, color: { rgb: "2563EB" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center" } };
+    const estSecTit = { font: { bold: true, sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
+
+    const r0 = filaVaciaC();
+    r0[0] = "I.E. 2079 ANTONIO RAIMONDI";
+    rowsCons.push(r0);
+    estiloFilaCons[rowsCons.length - 1] = estInst;
+
+    const r1 = filaVaciaC();
+    r1[0] = "CONSOLIDADO DE LOS RESULTADOS DE LOS APRENDIZAJES POR ÁREA, GRADO Y SECCIÓN";
+    rowsCons.push(r1);
+    estiloFilaCons[rowsCons.length - 1] = estTit;
+    mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
+
+    const r2 = filaVaciaC();
+    r2[0] = `${tituloBim}-2026`;
+    rowsCons.push(r2);
+    estiloFilaCons[rowsCons.length - 1] = estSub;
+    mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
+
+    rowsCons.push(filaVaciaC());
+
+    const rI = filaVaciaC();
+    rI[0] = "I. DATOS GENERALES:";
+    rowsCons.push(rI);
+    estiloFilaCons[rowsCons.length - 1] = estRom;
+
+    const datosGen = [
+      ["1.1 Institución educativa", ":", "I.E. 2079 Antonio Raimondi"],
+      ["1.2. Nivel", ":", "Secundaria"],
+      ["1.3. Área", ":", String(area || '').trim()],
+      ["4. Docente", ":", String(docenteReal || '').trim()],
+      ["5. Grados y secciones", ":", generarTextoGradosYSecciones(seccionesActivas)]
+    ];
+
+    datosGen.forEach(([lbl, sep, val]) => {
+      const r = filaVaciaC();
+      r[0] = lbl;
+      r[1] = sep;
+      r[2] = val;
+      rowsCons.push(r);
+      estiloFilaCons[rowsCons.length - 1] = estDat;
+      if (totalColsCons - 1 > 2) {
+        mergesCons.push({ s: { r: rowsCons.length - 1, c: 2 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
+      }
+    });
+
+    rowsCons.push(filaVaciaC());
+
+    const rII = filaVaciaC();
+    rII[0] = "II. RESULTADOS CUANTITATIVOS Y CUALITATIVOS:";
+    rowsCons.push(rII);
+    estiloFilaCons[rowsCons.length - 1] = estRom;
+    mergesCons.push({
+      s: { r: rowsCons.length - 1, c: 0 },
+      e: { r: rowsCons.length - 1, c: totalColsCons - 1 }
+    });
+
+    const rResLbl = filaVaciaC();
+    rResLbl[0] = "RESUMEN";
+    rowsCons.push(rResLbl);
+    estiloFilaCons[rowsCons.length - 1] = estResRojo;
+
+    const filaGradoIdx = rowsCons.length;
+    const rGrado = filaVaciaC();
+    rGrado[0] = "GRADO";
+    seccionesActivas.forEach((secKey, idx) => {
+      const cStart = 1 + idx * 2;
+      rGrado[cStart] = secKey;
+      mergesCons.push({ s: { r: filaGradoIdx, c: cStart }, e: { r: filaGradoIdx, c: cStart + 1 } });
+    });
+    rowsCons.push(rGrado);
+    estiloFilaCons[filaGradoIdx] = "RES_CAB";
+
+    const filaCantIdx = rowsCons.length;
+    const rCant = filaVaciaC();
+    rCant[0] = "CANTIDAD";
+    seccionesActivas.forEach((_, idx) => {
+      const cStart = 1 + idx * 2;
+      rCant[cStart] = "N°";
+      rCant[cStart + 1] = "%";
+    });
+    rowsCons.push(rCant);
+    estiloFilaCons[filaCantIdx] = "RES_CAB";
+
+   const indicesResumen = {};
+    const filasResumenDef = [
+      { key: "totalEstudiantes", label: "Total de estudiantes" },
+      { key: "totalEvaluados", label: "Total de evaluados" },
+      { key: "noEvaluados", label: "No evaluados" },
+      { key: "trasladados", label: "Trasladados" }
+    ];
+
+    filasResumenDef.forEach((def) => {
+      const rIdx = rowsCons.length;
+      indicesResumen[def.key] = rIdx;
+
+      const r = filaVaciaC();
+      r[0] = def.label;
+      seccionesActivas.forEach((secKey, idx) => {
+        const cN = 1 + idx * 2;
+        const cP = cN + 1;
+        const colLetra = XLSX.utils.encode_col(cN);
+        const g = porSeccion[secKey];
+        const base = g?.totalEstudiantes || 0;
+
+        if (def.key === "noEvaluados") {
+          const valCalc = Math.max(
+            0,
+            (g?.totalEstudiantes || 0) - (g?.totalEvaluados || 0) - (g?.trasladados || 0)
+          );
+          const pctCalc = base > 0 ? Math.round((valCalc / base) * 100) : 0;
+          r[cN] = valCalc;
+          r[cP] = pctCalc;
+        } else {
+          const valN = g?.[def.key] || 0;
+          const valP = base > 0 ? Math.round((valN / base) * 100) : 0;
+          r[cN] = valN;
+          r[cP] = valP;
+        }
+      });
+      rowsCons.push(r);
+      estiloFilaCons[rIdx] = "RES_DATO";
+    });
+
+    rowsCons.push(filaVaciaC());
+
+    const rDetSec = filaVaciaC();
+    rDetSec[0] = "DETALLADO POR COMPETENCIA";
+    rowsCons.push(rDetSec);
+    estiloFilaCons[rowsCons.length - 1] = estRom;
+
+    const generarGraficoLogroPNG = (titulo, { AD = 0, A = 0, B = 0, C = 0 }) => {
+      if (typeof document === "undefined") return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = 420;
+      canvas.height = 220;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#DC2626";
+      ctx.font = "bold 12px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(titulo || "NIVEL DEL LOGRO", canvas.width / 2, 20);
+
+      const series = [
+        { label: "AD (Logro destacado)", val: AD, color: "#00A859", txt: "#FFFFFF" },
+        { label: "A (Logro esperado)",  val: A,  color: "#0000FF", txt: "#FFFFFF" },
+        { label: "B (En proceso)",        val: B,  color: "#FFFF00", txt: "#000000" },
+        { label: "C (En inicio)",         val: C,  color: "#FF0000", txt: "#FFFFFF" }
+      ];
+
+      const total = series.reduce((acc, s) => acc + s.val, 0);
+      const cx = 125;
+      const cy = 126;
+      const radio = 68;
+
+      if (total > 0) {
+        let anguloInicio = -Math.PI / 2;
+        series.forEach((s) => {
+          if (s.val <= 0) return;
+          const slice = (s.val / total) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, radio, anguloInicio, anguloInicio + slice);
+          ctx.closePath();
+          ctx.fillStyle = s.color;
+          ctx.fill();
+          ctx.strokeStyle = "#111827";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          const pct = Math.round((s.val / total) * 100);
+          if (pct >= 6) {
+            const mid = anguloInicio + slice / 2;
+            ctx.fillStyle = s.txt;
+            ctx.font = "bold 11px Arial";
+            ctx.fillText(
+              `${pct}%`,
+              cx + Math.cos(mid) * (radio * 0.65),
+              cy + Math.sin(mid) * (radio * 0.65) + 4
+            );
+          }
+          anguloInicio += slice;
+        });
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx, cy, radio, 0, Math.PI * 2);
+        ctx.fillStyle = "#E5E7EB";
+        ctx.fill();
+      }
+
+      ctx.textAlign = "left";
+      series.forEach((s, i) => {
+        const y = 76 + i * 28;
+        ctx.fillStyle = s.color;
+        ctx.fillRect(225, y - 10, 14, 14);
+        ctx.strokeStyle = "#111827";
+        ctx.strokeRect(225, y - 10, 14, 14);
+        ctx.fillStyle = "#111827";
+        ctx.font = "11px Arial";
+        const pct = total > 0 ? Math.round((s.val / total) * 100) : 0;
+        ctx.fillText(`${s.label}: ${s.val} (${pct}%)`, 246, y + 2);
+      });
+
+      return canvas.toDataURL("image/png");
+    };
+
+    const listaRecuperacion = [];
+    const graficosConsolidado = [];
+
+    seccionesActivas.forEach((secKey) => {
+      const grupo = porSeccion[secKey];
+      const evaluados = grupo?.evaluadosDetalle || [];
+
+      rowsCons.push(filaVaciaC());
+      const rSecCab = filaVaciaC();
+      rSecCab[0] = `SECCIÓN ${secKey} (${tituloBim})`;
+      rowsCons.push(rSecCab);
+      estiloFilaCons[rowsCons.length - 1] = estSecTit;
+      mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
+
+      const filaGrp1Idx = rowsCons.length;
+      const rGrp1 = filaVaciaC();
+      rGrp1[0] = "Competencia";
+      rGrp1[1] = "RESULTADOS CUANTITATIVOS";
+      rGrp1[11] = "RESULTADOS CUALITATIVOS";
+      rowsCons.push(rGrp1);
+      estiloFilaCons[filaGrp1Idx] = "DET_CAB";
+
+      const filaGrp2Idx = rowsCons.length;
+      const rGrp2 = filaVaciaC();
+      [
+        ["LOGRO DESTACADO", 1],
+        ["LOGRO ESPERADO", 3],
+        ["EN PROCESO", 5],
+        ["EN INICIO", 7],
+        ["Total", 9]
+      ].forEach(([tituloNivel, cStart]) => {
+        rGrp2[cStart] = tituloNivel;
+        mergesCons.push({ s: { r: filaGrp2Idx, c: cStart }, e: { r: filaGrp2Idx, c: cStart + 1 } });
+      });
+      rowsCons.push(rGrp2);
+      estiloFilaCons[filaGrp2Idx] = "DET_CAB";
+
+      const filaGrp3Idx = rowsCons.length;
+      const rGrp3 = filaVaciaC();
+      for (let cStart = 1; cStart <= 9; cStart += 2) {
+        rGrp3[cStart] = "N°";
+        rGrp3[cStart + 1] = "%";
+      }
+      rowsCons.push(rGrp3);
+      estiloFilaCons[filaGrp3Idx] = "DET_CAB";
+
+      mergesCons.push(
+        { s: { r: filaGrp1Idx, c: 0 }, e: { r: filaGrp3Idx, c: 0 } },
+        { s: { r: filaGrp1Idx, c: 1 }, e: { r: filaGrp1Idx, c: 10 } },
+        { s: { r: filaGrp1Idx, c: 11 }, e: { r: filaGrp3Idx, c: totalColsCons - 1 } }
+      );
+
+      competencias.forEach((nombreComp, cIdx) => {
+        const compFormateada = formatearNombreCompetencia(nombreComp, cIdx);
+        const notas = evaluados
+          .map((est) => est.notasComp[cIdx])
+          .filter((n) => ["AD", "A", "B", "C"].includes(n));
+
+        evaluados.forEach((est) => {
+          if (est.notasComp[cIdx] === "C") {
+            listaRecuperacion.push({
+              apellidosNombres: est.nombreFull,
+              competencia: compFormateada,
+              gradoSeccion: secKey
+            });
+          }
+        });
+
+        const nAD = notas.filter((n) => n === "AD").length;
+        const nA = notas.filter((n) => n === "A").length;
+        const nB = notas.filter((n) => n === "B").length;
+        const nC = notas.filter((n) => n === "C").length;
+        const totalEvalComp = notas.length;
+
+        const pAD = totalEvalComp > 0 ? Math.round((nAD / totalEvalComp) * 100) : 0;
+        const pA = totalEvalComp > 0 ? Math.round((nA / totalEvalComp) * 100) : 0;
+        const pB = totalEvalComp > 0 ? Math.round((nB / totalEvalComp) * 100) : 0;
+        const pC = totalEvalComp > 0 ? Math.round((nC / totalEvalComp) * 100) : 0;
+        const pTot = totalEvalComp > 0 ? 100 : 0;
+
+        const textoCualitativo = construirTextoCualitativo({
+          secKey,
+          tituloBim,
+          totalEvalComp,
+          nAD,
+          nA,
+          nB,
+          nC,
+          pAD,
+          pA,
+          pB,
+          pC
+        });
+
+        const rowComp = filaVaciaC();
+        rowComp[0] = compFormateada;
+        rowComp[1] = nAD;
+        rowComp[2] = pAD;
+        rowComp[3] = nA;
+        rowComp[4] = pA;
+        rowComp[5] = nB;
+        rowComp[6] = pB;
+        rowComp[7] = nC;
+        rowComp[8] = pC;
+        rowComp[9] = totalEvalComp;
+        rowComp[10] = pTot;
+        rowComp[11] = textoCualitativo;
+        rowsCons.push(rowComp);
+        const filaCompIdx = rowsCons.length - 1;
+        estiloFilaCons[filaCompIdx] = "DET_DATO";
+
+        graficosConsolidado.push({
+          secKey,
+          cIdx,
+          filaIdx: filaCompIdx,
+          dataUrl: generarGraficoLogroPNG(`${secKey} - C${cIdx + 1}`, { AD: nAD, A: nA, B: nB, C: nC })
+        });
+
+        if (totalColsCons - 1 > 11) {
+          mergesCons.push({
+            s: { r: filaCompIdx, c: 11 },
+            e: { r: filaCompIdx, c: totalColsCons - 1 }
+          });
+        }
+      });
+    });
+
+    rowsCons.push(filaVaciaC());
+    const rAnexoTit = filaVaciaC();
+    rAnexoTit[0] = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN POR COMPETENCIA";
+    rowsCons.push(rAnexoTit);
+    estiloFilaCons[rowsCons.length - 1] = estRom;
+
+    const rAnexoInfo = filaVaciaC();
+    rAnexoInfo[0] = `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || '').trim()}   |   DOCENTE: ${String(docenteReal || '').trim()}   |   BIMESTRE: ${tituloBim}`;
+    rowsCons.push(rAnexoInfo);
+    estiloFilaCons[rowsCons.length - 1] = estDat;
+    mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
+
+    const rAnexoCab = filaVaciaC();
+    rAnexoCab[0] = "NRO";
+    rAnexoCab[1] = "APELLIDOS Y NOMBRES";
+    rAnexoCab[6] = "NOMBRE DE LA COMPETENCIA";
+    rAnexoCab[11] = "GRADO Y SECCIÓN";
+    rowsCons.push(rAnexoCab);
+    estiloFilaCons[rowsCons.length - 1] = "DET_CAB";
+    mergesCons.push(
+      { s: { r: rowsCons.length - 1, c: 1 }, e: { r: rowsCons.length - 1, c: 5 } },
+      { s: { r: rowsCons.length - 1, c: 6 }, e: { r: rowsCons.length - 1, c: 10 } },
+      { s: { r: rowsCons.length - 1, c: 11 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } }
+    );
+
+    if (listaRecuperacion.length === 0) {
+      const rVacioRec = filaVaciaC();
+      rVacioRec[0] = `No hay estudiantes con nivel "C" en ${tituloBim}.`;
+      rowsCons.push(rVacioRec);
+      estiloFilaCons[rowsCons.length - 1] = estDat;
+      mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
+    } else {
+      listaRecuperacion.forEach((item, idx) => {
+        const rRec = filaVaciaC();
+        rRec[0] = String(idx + 1).padStart(2, "0");
+        rRec[1] = item.apellidosNombres;
+        rRec[6] = item.competencia;
+        rRec[11] = item.gradoSeccion;
+        rowsCons.push(rRec);
+        const idxFila = rowsCons.length - 1;
+        estiloFilaCons[idxFila] = "ANEXO_DATO";
+        mergesCons.push(
+          { s: { r: idxFila, c: 1 }, e: { r: idxFila, c: 5 } },
+          { s: { r: idxFila, c: 6 }, e: { r: idxFila, c: 10 } },
+          { s: { r: idxFila, c: 11 }, e: { r: idxFila, c: totalColsCons - 1 } }
+        );
+      });
+    }
+
+    const wsCons = XLSX.utils.aoa_to_sheet(rowsCons);
+    wsCons["!merges"] = mergesCons;
+
+    const estCabLimpio = {
+      font: { bold: true, sz: 9, color: { rgb: "000000" } },
+      border: borderThin,
+      alignment: { horizontal: "center", vertical: "center", wrapText: true }
+    };
+
+    for (let r = 0; r < rowsCons.length; r++) {
+      const tipo = estiloFilaCons[r];
+      const limiteCol = (tipo === "RES_CAB" || tipo === "RES_DATO") ? anchoResumen : totalColsCons;
+
+      for (let c = 0; c < limiteCol; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!wsCons[ref]) wsCons[ref] = { t: "s", v: "" };
+
+        if (tipo === "RES_CAB" || tipo === "DET_CAB") {
+          wsCons[ref].s = estCabLimpio;
+        } else if (tipo === "RES_DATO") {
+          if (c === 0) wsCons[ref].s = estConc;
+          else if (c % 2 === 1) wsCons[ref].s = estNumC;
+          else wsCons[ref].s = estPctC;
+        } else if (tipo === "DET_DATO") {
+          if (c === 0 || c >= 11) wsCons[ref].s = estConc;
+          else if (c >= 1 && c <= 10) wsCons[ref].s = (c % 2 === 1) ? estNumC : estPctC;
+          else wsCons[ref].s = estConc;
+        } else if (tipo === "ANEXO_DATO") {
+          if (c === 0 || c >= 11) wsCons[ref].s = estNumC;
+          else wsCons[ref].s = estConc;
+        } else if (tipo) {
+          wsCons[ref].s = tipo;
+        }
+      }
+    }
+
+    wsCons["!cols"] = Array.from({ length: totalColsCons }, (_, cIdx) => {
+      if (cIdx === 0) return { wch: 20 };
+      return { wch: cIdx % 2 === 1 ? 3.8 : 4.2 };
+    });
+
+    wsCons["!rows"] = rowsCons.map((filaArr, rIdx) => {
+      const tipo = estiloFilaCons[rIdx];
+      if (rIdx === 1) return { hpt: 26 };
+      if (tipo === "DET_DATO") {
+        const largoTexto = String(filaArr[11] || "").length;
+        return { hpt: largoTexto > 190 ? 64 : 52 };
+      }
+      if (tipo === "ANEXO_DATO") {
+        const textoLargo = Math.max(
+          String(filaArr[1] || "").length,
+          String(filaArr[6] || "").length
+        );
+        return { hpt: textoLargo > 34 ? 30 : 22 };
+      }
+      if (tipo === "RES_CAB" || tipo === "DET_CAB") return { hpt: 24 };
+      if (tipo === "RES_DATO") return { hpt: 20 };
+      return { hpt: 18 };
+    });
+
+    wsCons["!pageSetup"] = { fitToWidth: 1, fitToHeight: 0, orientation: "landscape" };
+    wsCons["!graficos"] = graficosConsolidado;
+    return wsCons;
+  };
+
+  const wsConsolidado = await construirHojaConsolidado();
+
   const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "REGISTRO");
-    XLSX.utils.book_append_sheet(wb, wsSiagie, "SIAGIE");
-    XLSX.writeFile(wb, `Registro Auxiliar 2026 - ${grado || ''} - ${area || ''}.xlsx`);
- };
+  XLSX.utils.book_append_sheet(wb, ws, "REGISTRO");
+  XLSX.utils.book_append_sheet(wb, wsSiagie, "SIAGIE");
+  XLSX.utils.book_append_sheet(wb, wsConsolidado, "CONSOLIDADO");
+  XLSX.writeFile(wb, `Registro Auxiliar 2026 - ${textoBimestre || ''} - ${grado || ''} - ${area || ''}.xlsx`);
+};
  
  const handleGuardarTodo = async () => {
   if (!grado || !area || !bimestre || loading) return;

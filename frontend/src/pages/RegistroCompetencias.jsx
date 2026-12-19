@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Save, FileSpreadsheet, CheckCircle2, Loader2, Download, AlertCircle } from 'lucide-react';
 import { supabase } from '../config/supabaseClient'; 
 import XLSX from 'xlsx-js-style';
+import ExcelJS from 'exceljs';
 import Swal from 'sweetalert2';
 
 const areasConfig = {
@@ -287,6 +288,26 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     return bimestres[num] || "1° BIMESTRE";
    };
 
+  const cargarLogoBase64 = async (rutaLogo = "/logo.png") => {
+  const res = await fetch(rutaLogo);
+  if (!res.ok) return null;
+
+  const blob = await res.blob();
+  const extension = blob.type.includes("jpeg") || blob.type.includes("jpg") ? "jpeg" : "png";
+
+  const base64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || "");
+      resolve(result.includes(",") ? result.split(",")[1] : result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+
+  return base64 ? { base64, extension } : null;
+};
+
  const exportarExcel = async (bimestreSeleccionado = bimestre) => {
   // 1. OBTENCIÓN Y FILTRADO DE ESTUDIANTES SEGÚN FILTRO ACTIVO EN PANTALLA
   const alumnosValidos = alumnosFiltrados
@@ -563,6 +584,14 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     filaSubSiagie.push("NL", "Conclusión descriptiva de la competencia");
   });
   filasSiagie.push(filaSubSiagie);
+
+  const indicesResumen = {};
+    const filasResumenDef = [
+      { key: "totalEstudiantes", label: "Total de estudiantes" },
+      { key: "totalEvaluados", label: "Total de evaluados" },
+      { key: "noEvaluados", label: "No evaluados" },
+      { key: "trasladados", label: "Trasladados" }
+    ];
 
   alumnosValidos.forEach((nombreRaw, idxAlumno) => {
     const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
@@ -865,47 +894,47 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
   };
 
   const consultarDatosConsolidadoSupabase = async (bimSel) => {
-    if (typeof supabase === 'undefined' || !supabase) return null;
+    if (typeof supabase === "undefined" || !supabase) return null;
     try {
       const idDocenteActual =
         perfilUsuario?.id ||
         perfilUsuario?.id_usuario ||
-        (typeof usuarioActual !== 'undefined' ? usuarioActual?.id : null) ||
+        (typeof usuarioActual !== "undefined" ? usuarioActual?.id : null) ||
         null;
 
       let qAsignaciones = supabase
-        .from('docente_asignaciones')
-        .select('id_usuario, area, grado, seccion');
+        .from("docente_asignaciones")
+        .select("id_usuario, area, grado, seccion");
 
       if (idDocenteActual) {
-        qAsignaciones = qAsignaciones.eq('id_usuario', idDocenteActual);
+        qAsignaciones = qAsignaciones.eq("id_usuario", idDocenteActual);
       }
       if (area) {
-        qAsignaciones = qAsignaciones.ilike('area', String(area).trim());
+        qAsignaciones = qAsignaciones.ilike("area", String(area).trim());
       }
 
       const { data: asignacionesData, error: errAsig } = await qAsignaciones;
-      if (errAsig) console.warn('Error en docente_asignaciones:', errAsig);
+      if (errAsig) console.warn("Error en docente_asignaciones:", errAsig);
 
-      const anioActual = typeof anioLectivo !== 'undefined' ? anioLectivo : 2026;
+      const anioActual = typeof anioLectivo !== "undefined" ? anioLectivo : 2026;
       const { data: matriculasData, error: errMat } = await supabase
-        .from('matriculas')
-        .select('id_usuario, grado, seccion, anio_lectivo, dni_estudiante, apellido_paterno, apellido_materno, nombres, estado_estudiante')
-        .eq('anio_lectivo', anioActual);
+        .from("matriculas")
+        .select("id_usuario, grado, seccion, anio_lectivo, dni_estudiante, apellido_paterno, apellido_materno, nombres, estado_estudiante")
+        .eq("anio_lectivo", anioActual);
 
-      if (errMat) console.warn('Error en matriculas:', errMat);
+      if (errMat) console.warn("Error en matriculas:", errMat);
 
       let qCalif = supabase
-        .from('calificaciones')
-        .select('*')
-        .eq('bimestre', Number(bimSel) || bimSel);
+        .from("calificaciones")
+        .select("*")
+        .eq("bimestre", Number(bimSel) || bimSel);
 
       if (area) {
-        qCalif = qCalif.ilike('area', String(area).trim());
+        qCalif = qCalif.ilike("area", String(area).trim());
       }
 
       const { data: califData, error: errCal } = await qCalif;
-      if (errCal) console.warn('Error en calificaciones:', errCal);
+      if (errCal) console.warn("Error en calificaciones:", errCal);
 
       return {
         asignaciones: Array.isArray(asignacionesData) ? asignacionesData : [],
@@ -913,20 +942,19 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
         calificaciones: Array.isArray(califData) ? califData : []
       };
     } catch (err) {
-      console.error('Error consultando Supabase para CONSOLIDADO:', err);
+      console.error("Error consultando Supabase para CONSOLIDADO:", err);
       return null;
     }
   };
 
   const construirHojaConsolidado = async () => {
-    const tituloBim = String(textoBimestre || bimestreSeleccionado || '').toUpperCase();
-    const gradoSafe = typeof grado !== 'undefined' ? grado : '';
-    const seccionSafe = typeof seccion !== 'undefined' ? seccion : '';
+    const tituloBim = String(textoBimestre || bimestreSeleccionado || "").toUpperCase();
+    const gradoSafe = typeof grado !== "undefined" ? grado : "";
+    const seccionSafe = typeof seccion !== "undefined" ? seccion : "";
 
     const datosSupa = await consultarDatosConsolidadoSupabase(bimestreSeleccionado);
     const seccionesSet = new Set();
 
-    // 1. Obtener secciones activas desde docente_asignaciones (o calificaciones / matriculas / pantalla)
     if (datosSupa?.asignaciones?.length > 0) {
       datosSupa.asignaciones.forEach((asig) => {
         const clave = normalizarSeccionKey(asig.grado, asig.seccion);
@@ -948,7 +976,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
 
     const seccionesActivas = Array.from(seccionesSet).sort(ordenarSeccionesDinamico);
     if (seccionesActivas.length === 0) {
-      seccionesActivas.push('GENERAL');
+      seccionesActivas.push("GENERAL");
     }
 
     const porSeccion = {};
@@ -963,7 +991,6 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
       };
     });
 
-    // 2. Poblar porSeccion con Supabase si hay datos
     if (datosSupa && (datosSupa.matriculas.length > 0 || datosSupa.calificaciones.length > 0)) {
       const mapaCalifPorSecNombre = {};
       const mapaCalifPorSec = {};
@@ -993,15 +1020,15 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
 
         if (listaMat.length > 0) {
           listaMat.forEach((m) => {
-            const nombreFull = `${m.apellido_paterno || ''} ${m.apellido_materno || ''} ${m.nombres || ''}`
-              .replace(/\s+/g, ' ')
+            const nombreFull = `${m.apellido_paterno || ""} ${m.apellido_materno || ""} ${m.nombres || ""}`
+              .replace(/\s+/g, " ")
               .trim()
               .toUpperCase();
             const nomNorm = normalizarTexto(nombreFull);
-            const estadoEst = String(m.estado_estudiante || 'Activo').toLowerCase().trim();
+            const estadoEst = String(m.estado_estudiante || "Activo").toLowerCase().trim();
 
             grupo.totalEstudiantes += 1;
-            if (estadoEst.includes('traslad')) {
+            if (estadoEst.includes("traslad")) {
               grupo.trasladados += 1;
               return;
             }
@@ -1014,18 +1041,16 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
               grupo.totalEvaluados += 1;
               grupo.evaluadosDetalle.push({
                 nombreFull,
-                dniAlumno: String(m.dni_estudiante || ''),
+                dniAlumno: String(m.dni_estudiante || ""),
                 notasComp
               });
             } else {
               grupo.noEvaluados += 1;
             }
           });
-          
         } else {
-          // Respaldo si esa sección no tiene filas en matriculas pero sí en calificaciones
           califSec.forEach((filaCal) => {
-            const nombreFull = String(filaCal.nombre_estudiante || '').toUpperCase().trim();
+            const nombreFull = String(filaCal.nombre_estudiante || "").toUpperCase().trim();
             const notasComp = competencias.map((_, cIdx) => extraerNotaCompetenciaFila(filaCal, cIdx));
             const tieneNota = notasComp.some((n) => Boolean(n));
 
@@ -1034,7 +1059,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
               grupo.totalEvaluados += 1;
               grupo.evaluadosDetalle.push({
                 nombreFull,
-                dniAlumno: '',
+                dniAlumno: "",
                 notasComp
               });
             } else {
@@ -1044,15 +1069,14 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
         }
       });
     } else {
-      // Respaldo con datos en pantalla si no hubo respuesta de Supabase
       const secKey = normalizarSeccionKey(gradoSafe, seccionSafe) || seccionesActivas[0];
       const grupo = porSeccion[secKey];
       alumnosValidos.forEach((nombreRaw) => {
         const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
         const notasComp = competencias.map((_, cIdx) => {
           const rawProm = calcularPromedio(dniAlumno, cIdx);
-          const nl = rawProm ? String(rawProm).trim().toUpperCase() : '';
-          return ['AD', 'A', 'B', 'C'].includes(nl) ? nl : '';
+          const nl = rawProm ? String(rawProm).trim().toUpperCase() : "";
+          return ["AD", "A", "B", "C"].includes(nl) ? nl : "";
         });
         grupo.totalEstudiantes += 1;
         if (notasComp.some((n) => Boolean(n))) {
@@ -1064,12 +1088,12 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
       });
     }
 
-    const anchoResumen = 1 + (seccionesActivas.length * 2);
+    const anchoResumen = 1 + seccionesActivas.length * 2;
     const totalColsCons = Math.max(12, anchoResumen);
     const rowsCons = [];
     const mergesCons = [];
     const estiloFilaCons = {};
-    const filaVaciaC = () => Array.from({ length: totalColsCons }, () => '');
+    const filaVaciaC = () => Array.from({ length: totalColsCons }, () => "");
 
     const estInst = { font: { sz: 8, color: { rgb: "6B7280" } }, alignment: { horizontal: "left", vertical: "center" } };
     const estTit = { font: { bold: true, underline: true, sz: 12, color: { rgb: "000000" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true } };
@@ -1077,7 +1101,6 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     const estRom = { font: { bold: true, sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
     const estDat = { font: { sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
     const estResRojo = { font: { bold: true, sz: 10, color: { rgb: "DC2626" } }, alignment: { horizontal: "left", vertical: "center" } };
-    const estCab = { font: { bold: true, sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center", wrapText: true } };
     const estConc = { font: { sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "left", vertical: "center", wrapText: true } };
     const estNumC = { font: { sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center" } };
     const estPctC = { font: { sz: 9, color: { rgb: "2563EB" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center" } };
@@ -1110,8 +1133,8 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     const datosGen = [
       ["1.1 Institución educativa", ":", "I.E. 2079 Antonio Raimondi"],
       ["1.2. Nivel", ":", "Secundaria"],
-      ["1.3. Área", ":", String(area || '').trim()],
-      ["4. Docente", ":", String(docenteReal || '').trim()],
+      ["1.3. Área", ":", String(area || "").trim()],
+      ["4. Docente", ":", String(docenteReal || "").trim()],
       ["5. Grados y secciones", ":", generarTextoGradosYSecciones(seccionesActivas)]
     ];
 
@@ -1133,10 +1156,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     rII[0] = "II. RESULTADOS CUANTITATIVOS Y CUALITATIVOS:";
     rowsCons.push(rII);
     estiloFilaCons[rowsCons.length - 1] = estRom;
-    mergesCons.push({
-      s: { r: rowsCons.length - 1, c: 0 },
-      e: { r: rowsCons.length - 1, c: totalColsCons - 1 }
-    });
+    mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
 
     const rResLbl = filaVaciaC();
     rResLbl[0] = "RESUMEN";
@@ -1165,7 +1185,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     rowsCons.push(rCant);
     estiloFilaCons[filaCantIdx] = "RES_CAB";
 
-   const indicesResumen = {};
+    const indicesResumen = {};
     const filasResumenDef = [
       { key: "totalEstudiantes", label: "Total de estudiantes" },
       { key: "totalEvaluados", label: "Total de evaluados" },
@@ -1182,7 +1202,6 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
       seccionesActivas.forEach((secKey, idx) => {
         const cN = 1 + idx * 2;
         const cP = cN + 1;
-        const colLetra = XLSX.utils.encode_col(cN);
         const g = porSeccion[secKey];
         const base = g?.totalEstudiantes || 0;
 
@@ -1229,10 +1248,10 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
       ctx.fillText(titulo || "NIVEL DEL LOGRO", canvas.width / 2, 20);
 
       const series = [
-        { label: "AD (Logro destacado)", val: AD, color: "#00A859", txt: "#FFFFFF" },
-        { label: "A (Logro esperado)",  val: A,  color: "#0000FF", txt: "#FFFFFF" },
-        { label: "B (En proceso)",        val: B,  color: "#FFFF00", txt: "#000000" },
-        { label: "C (En inicio)",         val: C,  color: "#FF0000", txt: "#FFFFFF" }
+        { label: "AD (Logro destacado)", val: AD, color: "#06b833", txt: "#FFFFFF" },
+        { label: "A (Logro esperado)", val: A, color: "#0000FF", txt: "#FFFFFF" },
+        { label: "B (En proceso)", val: B, color: "#FFFF00", txt: "#000000" },
+        { label: "C (En inicio)", val: C, color: "#fd0f07", txt: "#FFFFFF" }
       ];
 
       const total = series.reduce((acc, s) => acc + s.val, 0);
@@ -1402,19 +1421,49 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
         const filaCompIdx = rowsCons.length - 1;
         estiloFilaCons[filaCompIdx] = "DET_DATO";
 
-        graficosConsolidado.push({
-          secKey,
-          cIdx,
-          filaIdx: filaCompIdx,
-          dataUrl: generarGraficoLogroPNG(`${secKey} - C${cIdx + 1}`, { AD: nAD, A: nA, B: nB, C: nC })
-        });
-
         if (totalColsCons - 1 > 11) {
           mergesCons.push({
             s: { r: filaCompIdx, c: 11 },
             e: { r: filaCompIdx, c: totalColsCons - 1 }
           });
         }
+
+        const filaTitGrafIdx = rowsCons.length;
+        const rTitGraf = filaVaciaC();
+        rTitGraf[0] = "REPRESENTACION GRAFICA DE LOS RESULTADOS";
+        rowsCons.push(rTitGraf);
+        estiloFilaCons[filaTitGrafIdx] = {
+          font: { bold: true, sz: 9, color: { rgb: "DC2626" } },
+          alignment: { horizontal: "left", vertical: "center" }
+        };
+        mergesCons.push({
+          s: { r: filaTitGrafIdx, c: 0 },
+          e: { r: filaTitGrafIdx, c: totalColsCons - 1 }
+        });
+
+        const filaGrafInicio = rowsCons.length;
+        const filasReservadasGraf = 9;
+        for (let k = 0; k < filasReservadasGraf; k++) {
+          rowsCons.push(filaVaciaC());
+          estiloFilaCons[rowsCons.length - 1] = "GRAF_ESPACIO";
+        }
+        mergesCons.push({
+          s: { r: filaGrafInicio, c: 0 },
+          e: { r: filaGrafInicio + filasReservadasGraf - 1, c: totalColsCons - 1 }
+        });
+
+        graficosConsolidado.push({
+          secKey,
+          cIdx,
+          filaIdx: filaGrafInicio,
+          filasReservadas: filasReservadasGraf,
+          dataUrl: generarGraficoLogroPNG(`${secKey} - C${cIdx + 1}`, {
+            AD: nAD,
+            A: nA,
+            B: nB,
+            C: nC
+          })
+        });
       });
     });
 
@@ -1425,7 +1474,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     estiloFilaCons[rowsCons.length - 1] = estRom;
 
     const rAnexoInfo = filaVaciaC();
-    rAnexoInfo[0] = `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || '').trim()}   |   DOCENTE: ${String(docenteReal || '').trim()}   |   BIMESTRE: ${tituloBim}`;
+    rAnexoInfo[0] = `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || "").trim()}   |   DOCENTE: ${String(docenteReal || "").trim()}   |   BIMESTRE: ${tituloBim}`;
     rowsCons.push(rAnexoInfo);
     estiloFilaCons[rowsCons.length - 1] = estDat;
     mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
@@ -1478,34 +1527,34 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
 
     for (let r = 0; r < rowsCons.length; r++) {
       const tipo = estiloFilaCons[r];
-      const limiteCol = (tipo === "RES_CAB" || tipo === "RES_DATO") ? anchoResumen : totalColsCons;
+      const limiteCol = tipo === "RES_CAB" || tipo === "RES_DATO" ? anchoResumen : totalColsCons;
 
       for (let c = 0; c < limiteCol; c++) {
         const ref = XLSX.utils.encode_cell({ r, c });
         if (!wsCons[ref]) wsCons[ref] = { t: "s", v: "" };
+        const celdaActual = wsCons[ref];
 
-        if (tipo === "RES_CAB" || tipo === "DET_CAB") {
-          wsCons[ref].s = estCabLimpio;
-        } else if (tipo === "RES_DATO") {
-          if (c === 0) wsCons[ref].s = estConc;
-          else if (c % 2 === 1) wsCons[ref].s = estNumC;
-          else wsCons[ref].s = estPctC;
-        } else if (tipo === "DET_DATO") {
-          if (c === 0 || c >= 11) wsCons[ref].s = estConc;
-          else if (c >= 1 && c <= 10) wsCons[ref].s = (c % 2 === 1) ? estNumC : estPctC;
-          else wsCons[ref].s = estConc;
-        } else if (tipo === "ANEXO_DATO") {
-          if (c === 0 || c >= 11) wsCons[ref].s = estNumC;
-          else wsCons[ref].s = estConc;
-        } else if (tipo) {
-          wsCons[ref].s = tipo;
+        const estiloBaseCelda =
+          tipo === "RES_CAB" || tipo === "DET_CAB" ? estCabLimpio :
+          tipo === "RES_DATO" ? (c === 0 ? estConc : (c % 2 === 1 ? estNumC : estPctC)) :
+          tipo === "DET_DATO" ? ((c === 0 || c >= 11) ? estConc : ((c % 2 === 1) ? estNumC : estPctC)) :
+          tipo === "ANEXO_DATO" ? ((c === 0 || c >= 11) ? estNumC : estConc) :
+          tipo === "GRAF_ESPACIO" ? estDat :
+          tipo;
+
+        if (estiloBaseCelda) {
+          wsCons[ref] = {
+            ...celdaActual,
+            s: estiloBaseCelda,
+            ...(celdaActual.z ? { z: celdaActual.z } : {})
+          };
         }
       }
     }
 
     wsCons["!cols"] = Array.from({ length: totalColsCons }, (_, cIdx) => {
       if (cIdx === 0) return { wch: 20 };
-      return { wch: cIdx % 2 === 1 ? 3.8 : 4.2 };
+      return { wch: cIdx % 2 === 1 ? 4.2 : 4.6 };
     });
 
     wsCons["!rows"] = rowsCons.map((filaArr, rIdx) => {
@@ -1515,6 +1564,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
         const largoTexto = String(filaArr[11] || "").length;
         return { hpt: largoTexto > 190 ? 64 : 52 };
       }
+      if (tipo === "GRAF_ESPACIO") return { hpt: 20 };
       if (tipo === "ANEXO_DATO") {
         const textoLargo = Math.max(
           String(filaArr[1] || "").length,
@@ -1532,15 +1582,716 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     return wsCons;
   };
 
-  const wsConsolidado = await construirHojaConsolidado();
+ const wsConsolidado = await construirHojaConsolidado();
+  const graficos = wsConsolidado["!graficos"] || [];
+  const nombreArchivo = `Registro Auxiliar 2026 - ${textoBimestre || ""} - ${grado || ""} - ${area || ""}.xlsx`;
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "REGISTRO");
-  XLSX.utils.book_append_sheet(wb, wsSiagie, "SIAGIE");
-  XLSX.utils.book_append_sheet(wb, wsConsolidado, "CONSOLIDADO");
-  XLSX.writeFile(wb, `Registro Auxiliar 2026 - ${textoBimestre || ''} - ${grado || ''} - ${area || ''}.xlsx`);
-};
- 
+  const excelWb = new ExcelJS.Workbook();
+  excelWb.calcProperties.fullCalcOnLoad = true;
+
+  const convertirColorARGB = (rgb) => {
+    if (!rgb) return undefined;
+    const limpio = String(rgb).replace(/^#/, "").trim().toUpperCase();
+    if (limpio.length === 8) return limpio;
+    if (limpio.length === 6) return `FF${limpio}`;
+    return undefined;
+  };
+
+  const mapearBorde = (b) => {
+    if (!b || !b.style) return undefined;
+    return {
+      style: b.style,
+      color: { argb: convertirColorARGB(b.color?.rgb) || "FF000000" }
+    };
+  };
+
+  const aplicarEstiloSheetJSaExcelJS = (cellEj, estiloS) => {
+    if (!estiloS || typeof estiloS !== "object") return;
+
+    if (estiloS.font) {
+      cellEj.font = {
+        name: "Calibri",
+        size: estiloS.font.sz || 9,
+        bold: Boolean(estiloS.font.bold),
+        italic: Boolean(estiloS.font.italic),
+        underline: Boolean(estiloS.font.underline),
+        color: { argb: convertirColorARGB(estiloS.font.color?.rgb) || "FF000000" }
+      };
+    }
+
+    const fg = convertirColorARGB(estiloS.fill?.fgColor?.rgb);
+    if (fg) {
+      cellEj.fill = {
+        type: "pattern",
+        pattern: estiloS.fill?.patternType || "solid",
+        fgColor: { argb: fg }
+      };
+    }
+
+    if (estiloS.border) {
+      cellEj.border = {
+        top: mapearBorde(estiloS.border.top),
+        bottom: mapearBorde(estiloS.border.bottom),
+        left: mapearBorde(estiloS.border.left),
+        right: mapearBorde(estiloS.border.right)
+      };
+    }
+
+    if (estiloS.alignment) {
+      cellEj.alignment = {
+        horizontal: estiloS.alignment.horizontal || "left",
+        vertical: estiloS.alignment.vertical || "middle",
+        wrapText: Boolean(estiloS.alignment.wrapText)
+      };
+    }
+  };
+
+  const agregarHojaDesdeSheetJS = (sheetJS, nombreHoja) => {
+    const wsEj = excelWb.addWorksheet(nombreHoja, {
+      pageSetup: { orientation: "landscape", fitToWidth: 1, fitToHeight: 0 },
+      views: [{ showGridLines: true }]
+    });
+
+    const refRange = sheetJS["!ref"];
+    if (!refRange) return wsEj;
+
+    const rango = XLSX.utils.decode_range(refRange);
+
+    for (let r = rango.s.r; r <= rango.e.r; r++) {
+      const rowEj = wsEj.getRow(r + 1);
+      const hpt = sheetJS["!rows"]?.[r]?.hpt;
+      if (hpt) rowEj.height = hpt;
+
+      for (let c = rango.s.c; c <= rango.e.c; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        const cellS = sheetJS[ref];
+        const cellEj = rowEj.getCell(c + 1);
+
+        if (cellS) {
+          if (cellS.f) {
+            cellEj.value = { formula: cellS.f, result: cellS.v };
+          } else {
+            cellEj.value = cellS.v ?? "";
+          }
+          if (cellS.z) cellEj.numFmt = cellS.z;
+          aplicarEstiloSheetJSaExcelJS(cellEj, cellS.s);
+        } else {
+          cellEj.value = "";
+        }
+      }
+    }
+
+    (sheetJS["!cols"] || []).forEach((colDef, cIdx) => {
+      if (colDef?.wch) wsEj.getColumn(cIdx + 1).width = Math.max(colDef.wch, 4.5);
+    });
+
+    (sheetJS["!merges"] || []).forEach((m) => {
+      try {
+        wsEj.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1);
+      } catch (_) {
+        // Evita fallos si algún merge se superpone
+      }
+    });
+
+    return wsEj;
+  };
+
+  const aplicarAjustesProfesionalesExcelJS = (wsEj, sheetJS, nombreHoja) => {
+    const totalCols = wsEj.columnCount || 12;
+
+    const anchoRangoCombinado = (colStart, colEnd) => {
+      let suma = 0;
+      for (let c = colStart; c <= colEnd; c++) {
+        suma += wsEj.getColumn(c).width || 8;
+      }
+      return Math.max(suma, wsEj.getColumn(colStart).width || 8);
+    };
+
+    const calcularLineasTexto = (texto, anchoEfectivo, factor = 1.08) => {
+      const limpio = String(texto ?? "").replace(/\r\n/g, "\n").trim();
+      if (!limpio) return 1;
+      const charsPorLinea = Math.max(10, Math.floor(anchoEfectivo * factor));
+      return limpio
+        .split("\n")
+        .reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / charsPorLinea)), 0);
+    };
+
+    const limpiarRellenoCelda = (cell) => {
+      cell.fill = {
+        type: "pattern",
+        pattern: "none"
+      };
+    };
+
+    if (nombreHoja === "CONSOLIDADO") {
+      // 1. Medidas exactas por bloque (A: competencia, B:K pares N°/%, L:Y cualitativos)
+      for (let c = 1; c <= totalCols; c++) {
+        if (c === 1) {
+          wsEj.getColumn(c).width = 27;
+        } else if (c >= 2 && c <= 11) {
+          wsEj.getColumn(c).width = c % 2 === 0 ? 5.6 : 6.2;
+        } else if (c >= 12 && c <= 25) {
+          wsEj.getColumn(c).width = 6.2;
+        } else {
+          wsEj.getColumn(c).width = c % 2 === 0 ? 5.8 : 6.4;
+        }
+      }
+
+      const mergesLista = (sheetJS["!merges"] || []).map((m) => ({
+        r1: m.s.r + 1,
+        r2: m.e.r + 1,
+        c1: m.s.c + 1,
+        c2: m.e.c + 1
+      }));
+
+      // 2. Auto-ajuste de wrapText y altura base compacta
+      wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+        const valA = String(row.getCell(1).value || "").trim();
+        let maxLineas = 1;
+        let tamFuenteMax = 8.5;
+
+        row.eachCell({ includeEmpty: false }, (cell) => {
+          const rawVal = cell.value;
+          const txt =
+            typeof rawVal === "object" && rawVal !== null
+              ? rawVal.result ?? rawVal.text ?? ""
+              : rawVal ?? "";
+
+          const sz = cell.font?.size || 8.5;
+          if (sz > tamFuenteMax) tamFuenteMax = sz;
+
+          const wrapActivo = Boolean(cell.alignment?.wrapText);
+          if (!wrapActivo || String(txt).trim() === "") return;
+
+          const mergeMatch = mergesLista.find(
+            (m) => cell.col >= m.c1 && cell.col <= m.c2 && rowNumber >= m.r1 && rowNumber <= m.r2
+          );
+
+          const anchoEfectivo = mergeMatch
+            ? anchoRangoCombinado(mergeMatch.c1, mergeMatch.c2)
+            : wsEj.getColumn(cell.col).width || 10;
+
+          const factor = mergeMatch && mergeMatch.c2 - mergeMatch.c1 >= 4 ? 1.18 : 1.02;
+          const lineas = calcularLineasTexto(txt, anchoEfectivo, factor);
+          const spanFilas = mergeMatch ? Math.max(1, mergeMatch.r2 - mergeMatch.r1 + 1) : 1;
+          const lineasPorFila = Math.ceil(lineas / spanFilas);
+
+          if (lineasPorFila > maxLineas) maxLineas = lineasPorFila;
+        });
+
+        let alturaBase = 19;
+        if (rowNumber === 2) alturaBase = 24;
+        else if (rowNumber === 3) alturaBase = 20;
+        else if (valA === "GRADO" || valA === "CANTIDAD") alturaBase = 21;
+        else if (valA.startsWith("SECCIÓN ")) alturaBase = 22;
+        else if (valA.startsWith("REPRESENTACION GRAFICA")) alturaBase = 20;
+
+        const altoLinea = Math.max(12.5, tamFuenteMax * 1.5);
+        const alturaCalculada =
+          maxLineas > 1 ? Math.max(alturaBase, maxLineas * altoLinea + 5) : alturaBase;
+
+        row.height = Math.min(Math.round(alturaCalculada), 62);
+      });
+
+      // 3. Alineación en RESUMEN (concepto justificado, datos centrados, sin relleno extra)
+      const refRange = sheetJS["!ref"];
+      if (refRange) {
+        const rango = XLSX.utils.decode_range(refRange);
+        for (let r = rango.s.r; r <= rango.e.r; r++) {
+          const rowEj = wsEj.getRow(r + 1);
+          const v0 = String(sheetJS[XLSX.utils.encode_cell({ r, c: 0 })]?.v || "");
+          const esFilaResumen = [
+            "GRADO",
+            "CANTIDAD",
+            "Total de estudiantes",
+            "Total de evaluados",
+            "No evaluados",
+            "Trasladados"
+          ].includes(v0);
+
+          if (esFilaResumen) {
+            for (let c = 1; c <= totalCols; c++) {
+              const cell = rowEj.getCell(c);
+              if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
+                cell.alignment = {
+                  ...(cell.alignment || {}),
+                  horizontal: c === 1 ? "justify" : "center",
+                  vertical: "middle",
+                  wrapText: c === 1
+                };
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Fondo claro SOLO en encabezados + "TOTAL" en mayúsculas + filas de datos limpias
+      const tonoEncabezado = "FFEAF3EE";
+      const tonoSubEncabezado = "FFF4F8F6";
+      const tonoBorde = "FF9FB3A8";
+
+      const normalizarTextoEncabezado = (txt) => {
+        const limpio = String(txt ?? "").trim();
+        if (!limpio) return "";
+        if (limpio.toLowerCase() === "total") return "TOTAL";
+        return limpio;
+      };
+
+      const esEncabezadoDetallado = (textoFila) => {
+        const u = textoFila.toUpperCase();
+        return (
+          u.includes("RESULTADOS CUANTITATIVOS") ||
+          u.includes("LOGRO DESTACADO") ||
+          u.includes("LOGRO ESPERADO") ||
+          u.includes("EN PROCESO") ||
+          u.includes("EN INICIO") ||
+          u.includes("RESULTADOS CUALITATIVOS") ||
+          u === "COMPETENCIA" ||
+          u === "N°" ||
+          u === "%"
+        );
+      };
+
+      wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+        const valA = String(row.getCell(1).value || "").trim();
+
+        const textosFila = [];
+        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+          const v = row.getCell(c).value;
+          const s = typeof v === "object" && v !== null ? (v.result ?? v.text ?? "") : (v ?? "");
+          if (String(s).trim()) textosFila.push(String(s).trim());
+        }
+        const filaTexto = textosFila.join(" ");
+
+        // Encabezados de tablas DETALLADO (único relleno en este bloque)
+        if (esEncabezadoDetallado(filaTexto)) {
+          const esFilaNroPct = textosFila.includes("N°") && textosFila.includes("%");
+          const fillColor = esFilaNroPct ? tonoSubEncabezado : tonoEncabezado;
+
+          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+            const cell = row.getCell(c);
+            const rawVal = cell.value;
+            const currentTxt =
+              typeof rawVal === "object" && rawVal !== null
+                ? (rawVal.result ?? rawVal.text ?? "")
+                : (rawVal ?? "");
+
+            const normalizado = normalizarTextoEncabezado(currentTxt);
+            if (normalizado) cell.value = normalizado;
+
+            const tieneBorde =
+              cell.border?.top || cell.border?.bottom || cell.border?.left || cell.border?.right;
+
+            if (tieneBorde || normalizado) {
+              cell.fill = {
+                type: "pattern",
+                pattern: "solid",
+                fgColor: { argb: fillColor }
+              };
+              cell.font = {
+                name: "Calibri",
+                size: 8.5,
+                bold: true,
+                color: { argb: "FF1E293B" }
+              };
+              cell.alignment = {
+                horizontal: "justify",
+                vertical: "middle",
+                wrapText: true
+              };
+              cell.border = {
+                top: { style: "thin", color: { argb: tonoBorde } },
+                bottom: { style: "thin", color: { argb: tonoBorde } },
+                left: { style: "thin", color: { argb: tonoBorde } },
+                right: { style: "thin", color: { argb: tonoBorde } }
+              };
+            }
+          }
+          row.height = esFilaNroPct ? 20 : 22;
+          return;
+        }
+
+        // Título de ANEXO: forzar visualización horizontal completa (sin partir en vertical)
+        if (
+          valA.toUpperCase().startsWith("ANEXO:") ||
+          filaTexto.toUpperCase().includes("ANEXO: RELACIÓN")
+        ) {
+          const cellA = row.getCell(1);
+          const textoFinal = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN";
+          cellA.value = textoFinal;
+
+          const mergeAnexo = mergesLista.find(
+            (m) => rowNumber >= m.r1 && rowNumber <= m.r2 && 1 >= m.c1 && 1 <= m.c2
+          );
+          if (!mergeAnexo || mergeAnexo.c2 - mergeAnexo.c1 < 10) {
+            try {
+              wsEj.mergeCells(rowNumber, 1, rowNumber, Math.min(totalCols, 25));
+            } catch (_) {
+              // Evita conflicto si ya existe un merge parcial
+            }
+          }
+
+          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+            limpiarRellenoCelda(row.getCell(c));
+          }
+
+          cellA.alignment = {
+            horizontal: "left",
+            vertical: "middle",
+            wrapText: false
+          };
+          cellA.font = {
+            name: "Calibri",
+            size: 10,
+            bold: true,
+            color: { argb: "FF1F3A2D" }
+          };
+          row.height = 24;
+          return;
+        }
+
+        // Encabezado de tabla del ANEXO (fondo claro solo aquí)
+        if (
+          filaTexto.toUpperCase().includes("APELLIDOS Y NOMBRES") &&
+          filaTexto.toUpperCase().includes("NOMBRE DE LA COMPETENCIA")
+        ) {
+          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+            const cell = row.getCell(c);
+            const hasVal = cell.value !== "" && cell.value !== null && cell.value !== undefined;
+            const hasBorder =
+              cell.border?.top || cell.border?.bottom || cell.border?.left || cell.border?.right;
+            if (hasVal || hasBorder) {
+              cell.fill = {
+                type: "pattern",
+                pattern: "solid",
+                fgColor: { argb: tonoEncabezado }
+              };
+              cell.font = {
+                name: "Calibri",
+                size: 8.5,
+                bold: true,
+                color: { argb: "FF1E293B" }
+              };
+              cell.alignment = {
+                horizontal: c === 1 || c >= 18 ? "center" : "justify",
+                vertical: "middle",
+                wrapText: true
+              };
+            }
+          }
+          row.height = 22;
+          return;
+        }
+
+        // Filas de estudiantes del ANEXO: limpias, altura pareja y texto justificado
+        const esFilaAnexoAlumno = /^\d{2}$/.test(valA) && rowNumber > 200;
+        if (esFilaAnexoAlumno) {
+          let maxLineasAnexo = 1;
+          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+            const cell = row.getCell(c);
+            limpiarRellenoCelda(cell);
+
+            const rawVal = cell.value;
+            const txt =
+              typeof rawVal === "object" && rawVal !== null
+                ? (rawVal.result ?? rawVal.text ?? "")
+                : (rawVal ?? "");
+            const str = String(txt).trim();
+            if (!str) continue;
+
+            const esNro = c === 1;
+            const esGrado = c >= 18;
+            cell.alignment = {
+              horizontal: esNro || esGrado ? "center" : "justify",
+              vertical: "middle",
+              wrapText: true
+            };
+            cell.font = {
+              name: "Calibri",
+              size: 8.5,
+              bold: false,
+              color: { argb: "FF1E293B" }
+            };
+
+            const mergeMatch = mergesLista.find(
+              (m) => c >= m.c1 && c <= m.c2 && rowNumber >= m.r1 && rowNumber <= m.r2
+            );
+            const anchoEfectivo = mergeMatch
+              ? anchoRangoCombinado(mergeMatch.c1, mergeMatch.c2)
+              : wsEj.getColumn(c).width || 10;
+
+            const lineas = calcularLineasTexto(str, anchoEfectivo, 1.18);
+            if (lineas > maxLineasAnexo) maxLineasAnexo = lineas;
+          }
+          row.height = maxLineasAnexo > 1 ? Math.min(maxLineasAnexo * 13 + 4, 34) : 22;
+          return;
+        }
+
+        // Limpia relleno en filas de datos de DETALLADO y barras de sección
+        if (valA.startsWith("SECCIÓN ")) {
+          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+            limpiarRellenoCelda(row.getCell(c));
+          }
+          row.getCell(1).font = {
+            name: "Calibri",
+            size: 9.5,
+            bold: true,
+            color: { argb: "FF1F3A2D" }
+          };
+          row.height = Math.max(row.height || 22, 23);
+        }
+      });
+
+      // 5. Filas de datos de DETALLADO: limpias, justificada y altura contenida
+      wsEj.eachRow({ includeEmpty: false }, (row) => {
+        const valA = String(row.getCell(1).value || "").trim();
+        const qual = String(row.getCell(12).value || "").trim();
+        if (valA.toLowerCase().startsWith("gestiona proyectos") || qual.length > 140) {
+          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+            limpiarRellenoCelda(row.getCell(c));
+          }
+          row.getCell(1).alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
+          for (let c = 12; c <= Math.min(totalCols, 25); c++) {
+            const cell = row.getCell(c);
+            if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
+              cell.alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
+            }
+          }
+          row.height = Math.max(row.height || 38, 44);
+        }
+      });
+    }
+
+    if (nombreHoja === "SIAGIE") {
+      wsEj.getColumn(1).width = 8.5;
+      wsEj.getColumn(2).width = 7.5;
+      wsEj.getColumn(3).width = 36;
+      for (let c = 4; c <= totalCols; c++) {
+        wsEj.getColumn(c).width = c % 2 === 0 ? 6.5 : 52;
+      }
+      wsEj.eachRow((row, rowNumber) => {
+        if (rowNumber <= 2) {
+          row.height = 24;
+        } else {
+          const maxLen = Math.max(
+            ...Array.from({ length: totalCols }, (_, i) =>
+              String(row.getCell(i + 1).value || "").length
+            )
+          );
+          row.height = maxLen > 100 ? 40 : 25;
+        }
+      });
+    }
+
+   if (nombreHoja === "REGISTRO") {
+      // Ajuste de anchos para columnas clave de REGISTRO (SEXO y PROM uniformizados)
+      const anchoSexoProm = 6.5; // Ajusta a 7.2 - 7.8 según prefieras
+      wsEj.getColumn(1).width = Math.max(wsEj.getColumn(1).width || 6, 6.5); // A: N°
+      wsEj.getColumn(2).width = anchoSexoProm; // B: SEXO
+      wsEj.getColumn(10).width = Math.max(wsEj.getColumn(10).width || 9, 9.0); // J: LOGRO
+
+      // Detecta dinámicamente la columna PROM en fila 4/5 (fallback a columna 9 / I)
+      let colProm = 9;
+      for (let c = 4; c <= Math.min(totalCols, 12); c++) {
+        const txt4 = String(wsEj.getRow(4).getCell(c).value || "").trim().toUpperCase();
+        const txt5 = String(wsEj.getRow(5).getCell(c).value || "").trim().toUpperCase();
+        if (txt4 === "PROM" || txt5 === "PROM") {
+          colProm = c;
+          break;
+        }
+      }
+      wsEj.getColumn(colProm).width = anchoSexoProm;
+
+      // Alineación uniforme en cabecera y datos de SEXO y PROM
+      [2, colProm].forEach((colIdx) => {
+        [4, 5].forEach((rNum) => {
+          const c = wsEj.getRow(rNum).getCell(colIdx);
+          if (c.value !== "") {
+            c.alignment = {
+              ...(c.alignment || {}),
+              horizontal: "center",
+              vertical: "middle",
+              wrapText: true
+            };
+          }
+        });
+      });
+
+      // Amplía columnas del bloque DOCENTE (K:N) para evitar recorte del nombre
+      for (let c = 11; c <= Math.min(totalCols, 14); c++) {
+        wsEj.getColumn(c).width = Math.max(wsEj.getColumn(c).width || 10, 12.5);
+      }
+
+      // Compacta ligeramente el RESUMEN ESTADÍSTICO (K:N) manteniendo legibilidad
+      wsEj.getColumn(11).width = Math.min(wsEj.getColumn(11).width || 14, 14); // K: NIVELES
+      wsEj.getColumn(12).width = 7; // L: NOTAS
+      wsEj.getColumn(13).width = 7; // M: CANT.
+      wsEj.getColumn(14).width = 7; // N: %
+
+      // Encabezado principal centrado y alineado
+      const fila1 = wsEj.getRow(1);
+      fila1.height = 30;
+      const cellA1 = fila1.getCell(1);
+      if (cellA1.value) {
+        cellA1.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      }
+
+      // Fila 2: ÁREA / GRADO / DOCENTE alineados en vertical
+      const fila2 = wsEj.getRow(2);
+      fila2.height = 24;
+      [1, 5, 11].forEach((colIdx) => {
+        const c = fila2.getCell(colIdx);
+        if (c.value) {
+          c.alignment = {
+            ...(c.alignment || {}),
+            horizontal: "left",
+            vertical: "middle",
+            wrapText: true
+          };
+        }
+      });
+
+      // Cabeceras de tablas (filas 4 y 5) centradas y uniformes
+      [4, 5].forEach((rNum) => {
+        const r = wsEj.getRow(rNum);
+        r.height = rNum === 4 ? 36 : 23;
+        r.eachCell((cell) => {
+          if (cell.value !== "") {
+            cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+          }
+        });
+      });
+
+      wsEj.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) row.height = 30;
+        else if (rowNumber === 2) {
+          row.height = 24;
+          const cellDoc = row.getCell(11);
+          if (cellDoc?.value) {
+            cellDoc.alignment = {
+              ...(cellDoc.alignment || {}),
+              horizontal: "left",
+              vertical: "middle",
+              wrapText: true
+            };
+          }
+        } else if (rowNumber === 4) row.height = 36;
+        else if (rowNumber === 5) row.height = 23;
+        else if (!row.height) row.height = 19;
+
+        const valK = String(row.getCell(11).value || "").trim().toUpperCase();
+        if (["DESTACADO", "LOGRADO", "EN PROCESO", "EN INICIO", "TOTAL"].includes(valK)) {
+          row.height = 22;
+          [12, 13, 14].forEach((colIdx) => {
+            const c = row.getCell(colIdx);
+            c.alignment = { horizontal: "center", vertical: "middle", wrapText: false };
+          });
+        }
+      });
+    }
+
+    if (nombreHoja === "SIAGIE") {
+      wsEj.getColumn(1).width = 8.5;
+      wsEj.getColumn(2).width = 7.5;
+      wsEj.getColumn(3).width = 36;
+      wsEj.getColumn(4).width = 7.5;
+      wsEj.getColumn(5).width = 56;
+      for (let c = 6; c <= totalCols; c++) {
+        wsEj.getColumn(c).width = c % 2 === 0 ? 7.5 : 56;
+      }
+
+      wsEj.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) {
+          row.height = 28;
+          row.eachCell((cell) => {
+            if (cell.value !== "") {
+              cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+            }
+          });
+        } else if (rowNumber === 2) {
+          row.height = 24;
+          row.eachCell((cell) => {
+            if (cell.value !== "") {
+              cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+            }
+          });
+        } else {
+          // Uniformiza altura de filas de alumnos (incluidas las que tienen "AD")
+          const textoE = String(row.getCell(5).value || "").trim();
+          const lineasE = Math.max(1, Math.ceil(textoE.length / 66));
+          row.height = lineasE > 1 ? 30 : 24;
+
+          row.eachCell((cell, colNumber) => {
+            if (cell.value === "") return;
+            const esCentrado = colNumber === 1 || colNumber === 2 || colNumber === 4;
+            cell.alignment = {
+              horizontal: esCentrado ? "center" : "left",
+              vertical: "middle",
+              wrapText: colNumber === 5
+            };
+          });
+        }
+      });
+    }
+  };
+
+  const wsRegEj = agregarHojaDesdeSheetJS(ws, "REGISTRO");
+  const wsSiaEj = agregarHojaDesdeSheetJS(wsSiagie, "SIAGIE");
+  const wsConsEj = agregarHojaDesdeSheetJS(wsConsolidado, "CONSOLIDADO");
+
+  aplicarAjustesProfesionalesExcelJS(wsRegEj, ws, "REGISTRO");
+  aplicarAjustesProfesionalesExcelJS(wsSiaEj, wsSiagie, "SIAGIE");
+  aplicarAjustesProfesionalesExcelJS(wsConsEj, wsConsolidado, "CONSOLIDADO");
+
+  graficos.forEach((g) => {
+    if (!g?.dataUrl || !g.dataUrl.startsWith("data:image/png;base64,")) return;
+    const base64 = g.dataUrl.split(",")[1];
+    if (!base64) return;
+
+    const filaGrafico = Math.max(0, (Number(g.filaIdx) || 0) + 2);
+    for (let r = filaGrafico + 1; r <= filaGrafico + 9; r++) {
+      const rowImg = wsConsEj.getRow(r);
+      if (!rowImg.height || rowImg.height < 22) rowImg.height = 22;
+    }
+
+    const imageId = excelWb.addImage({ base64, extension: "png" });
+    wsConsEj.addImage(imageId, {
+      tl: { col: 0, row: filaGrafico },
+      ext: { width: 400, height: 210 }
+    });
+  });
+
+  const logoInfo = await cargarLogoBase64("/logo.png");
+  if (logoInfo?.base64) {
+    const celdaA1 = wsConsEj.getCell("A1");
+    celdaA1.value = "";
+
+    const row1 = wsConsEj.getRow(1);
+    row1.height = Math.max(row1.height || 20, 45);
+
+    const logoId = excelWb.addImage({
+      base64: logoInfo.base64,
+      extension: logoInfo.extension
+    });
+
+    wsConsEj.addImage(logoId, {
+      tl: { col: 0.08, row: 0.08 },
+      ext: { width: 54, height: 54 }
+    });
+  }
+
+  const buffer = await excelWb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombreArchivo;
+  a.click();
+  URL.revokeObjectURL(url);
+ };
+
  const handleGuardarTodo = async () => {
   if (!grado || !area || !bimestre || loading) return;
   setLoading(true);
@@ -1587,9 +2338,6 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
         }
       }
 
-      // 2. NUEVA LÓGICA DE OMITIDOS: 
-      // Solo omitimos al estudiante si es Activo/Ingresante Y realmente no tiene ninguna nota.
-      // Si es Trasladado/Retirado, NO lo omitimos para poder enviarle "nulls" a la BD y limpiarlo.
       if (!tieneAlgunaNotaEnFrontend && (situacionAcademica === 'ACTIVO' || situacionAcademica === 'INGRESANTE')) {
         alumnosOmitidos.push({ nombre: nombreKey, razon: "Sin calificaciones" });
         return;

@@ -87,10 +87,10 @@ const App = () => {
 
   if (loading) {
     return (
-     <div className="h-screen flex items-center justify-center bg-slate-50 text-center text-green-600 font-bold text-1xl md:text-2xl">
+     <div className="h-screen flex items-center justify-center bg-slate-50 text-center text-green-500 font-bold text-1xl md:text-2xl">
      <span>
     ¡BIENVENIDO AL{" "}
-    <span className="text-blue-700 font-extrabold">
+    <span className="text-blue-600 font-extrabold">
       SIGESA
     </span>
     : Sistema Web a tu servicio!

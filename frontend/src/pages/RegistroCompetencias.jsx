@@ -1235,7 +1235,7 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     rowsCons.push(filaVaciaC());
 
     const rDetSec = filaVaciaC();
-    rDetSec[0] = "DETALLADO POR COMPETENCIA";
+    rDetSec[0] = "III. DETALLADO POR COMPETENCIA";
     rowsCons.push(rDetSec);
     estiloFilaCons[rowsCons.length - 1] = estRom;
 
@@ -1704,271 +1704,332 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     return wsEj;
   };
 
-  const aplicarAjustesProfesionalesExcelJS = (wsEj, sheetJS, nombreHoja) => {
-    const totalCols = wsEj.columnCount || 12;
+   const aplicarAjustesProfesionalesExcelJS = (wsEj, sheetJS, nombreHoja) => {
+  const totalCols = wsEj.columnCount || 12;
 
-    const anchoRangoCombinado = (colStart, colEnd) => {
-      let suma = 0;
-      for (let c = colStart; c <= colEnd; c++) {
-        suma += wsEj.getColumn(c).width || 8;
+  const anchoRangoCombinado = (colStart, colEnd) => {
+    let suma = 0;
+    for (let c = colStart; c <= colEnd; c++) {
+      suma += wsEj.getColumn(c).width || 8;
+    }
+    return Math.max(suma, wsEj.getColumn(colStart).width || 8);
+  };
+
+  const calcularLineasTexto = (texto, anchoEfectivo, factor = 1.08) => {
+    const limpio = String(texto ?? "").replace(/\r\n/g, "\n").trim();
+    if (!limpio) return 1;
+    const charsPorLinea = Math.max(10, Math.floor(anchoEfectivo * factor));
+    return limpio
+      .split("\n")
+      .reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / charsPorLinea)), 0);
+  };
+
+  const limpiarRellenoCelda = (cell) => {
+    cell.fill = {
+      type: "pattern",
+      pattern: "none"
+    };
+  };
+
+  if (nombreHoja === "CONSOLIDADO") {
+    // 1. Medidas exactas por bloque (A: competencia, B:K pares N°/%, L:Y cualitativos)
+    for (let c = 1; c <= totalCols; c++) {
+      if (c === 1) {
+        wsEj.getColumn(c).width = 27;
+      } else if (c >= 2 && c <= 11) {
+        wsEj.getColumn(c).width = c % 2 === 0 ? 5.6 : 6.2;
+      } else if (c >= 12 && c <= 25) {
+        wsEj.getColumn(c).width = 6.2;
+      } else {
+        wsEj.getColumn(c).width = c % 2 === 0 ? 5.8 : 6.4;
       }
-      return Math.max(suma, wsEj.getColumn(colStart).width || 8);
-    };
+    }
 
-    const calcularLineasTexto = (texto, anchoEfectivo, factor = 1.08) => {
-      const limpio = String(texto ?? "").replace(/\r\n/g, "\n").trim();
-      if (!limpio) return 1;
-      const charsPorLinea = Math.max(10, Math.floor(anchoEfectivo * factor));
-      return limpio
-        .split("\n")
-        .reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / charsPorLinea)), 0);
-    };
+    const mergesLista = (sheetJS["!merges"] || []).map((m) => ({
+      r1: m.s.r + 1,
+      r2: m.e.r + 1,
+      c1: m.s.c + 1,
+      c2: m.e.c + 1
+    }));
 
-    const limpiarRellenoCelda = (cell) => {
-      cell.fill = {
-        type: "pattern",
-        pattern: "none"
-      };
-    };
+    // 2. Auto-ajuste de wrapText y altura base compacta
+    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      const valA = String(row.getCell(1).value || "").trim();
+      let maxLineas = 1;
+      let tamFuenteMax = 8.5;
 
-    if (nombreHoja === "CONSOLIDADO") {
-      // 1. Medidas exactas por bloque (A: competencia, B:K pares N°/%, L:Y cualitativos)
-      for (let c = 1; c <= totalCols; c++) {
-        if (c === 1) {
-          wsEj.getColumn(c).width = 27;
-        } else if (c >= 2 && c <= 11) {
-          wsEj.getColumn(c).width = c % 2 === 0 ? 5.6 : 6.2;
-        } else if (c >= 12 && c <= 25) {
-          wsEj.getColumn(c).width = 6.2;
-        } else {
-          wsEj.getColumn(c).width = c % 2 === 0 ? 5.8 : 6.4;
-        }
-      }
+      row.eachCell({ includeEmpty: false }, (cell) => {
+        const rawVal = cell.value;
+        const txt =
+          typeof rawVal === "object" && rawVal !== null
+            ? rawVal.result ?? rawVal.text ?? ""
+            : rawVal ?? "";
 
-      const mergesLista = (sheetJS["!merges"] || []).map((m) => ({
-        r1: m.s.r + 1,
-        r2: m.e.r + 1,
-        c1: m.s.c + 1,
-        c2: m.e.c + 1
-      }));
+        const sz = cell.font?.size || 8.5;
+        if (sz > tamFuenteMax) tamFuenteMax = sz;
 
-      // 2. Auto-ajuste de wrapText y altura base compacta
-      wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-        const valA = String(row.getCell(1).value || "").trim();
-        let maxLineas = 1;
-        let tamFuenteMax = 8.5;
+        const wrapActivo = Boolean(cell.alignment?.wrapText);
+        if (!wrapActivo || String(txt).trim() === "") return;
 
-        row.eachCell({ includeEmpty: false }, (cell) => {
-          const rawVal = cell.value;
-          const txt =
-            typeof rawVal === "object" && rawVal !== null
-              ? rawVal.result ?? rawVal.text ?? ""
-              : rawVal ?? "";
+        const mergeMatch = mergesLista.find(
+          (m) => cell.col >= m.c1 && cell.col <= m.c2 && rowNumber >= m.r1 && rowNumber <= m.r2
+        );
 
-          const sz = cell.font?.size || 8.5;
-          if (sz > tamFuenteMax) tamFuenteMax = sz;
+        const anchoEfectivo = mergeMatch
+          ? anchoRangoCombinado(mergeMatch.c1, mergeMatch.c2)
+          : wsEj.getColumn(cell.col).width || 10;
 
-          const wrapActivo = Boolean(cell.alignment?.wrapText);
-          if (!wrapActivo || String(txt).trim() === "") return;
+        const factor = mergeMatch && mergeMatch.c2 - mergeMatch.c1 >= 4 ? 1.18 : 1.02;
+        const lineas = calcularLineasTexto(txt, anchoEfectivo, factor);
+        const spanFilas = mergeMatch ? Math.max(1, mergeMatch.r2 - mergeMatch.r1 + 1) : 1;
+        const lineasPorFila = Math.ceil(lineas / spanFilas);
 
-          const mergeMatch = mergesLista.find(
-            (m) => cell.col >= m.c1 && cell.col <= m.c2 && rowNumber >= m.r1 && rowNumber <= m.r2
-          );
-
-          const anchoEfectivo = mergeMatch
-            ? anchoRangoCombinado(mergeMatch.c1, mergeMatch.c2)
-            : wsEj.getColumn(cell.col).width || 10;
-
-          const factor = mergeMatch && mergeMatch.c2 - mergeMatch.c1 >= 4 ? 1.18 : 1.02;
-          const lineas = calcularLineasTexto(txt, anchoEfectivo, factor);
-          const spanFilas = mergeMatch ? Math.max(1, mergeMatch.r2 - mergeMatch.r1 + 1) : 1;
-          const lineasPorFila = Math.ceil(lineas / spanFilas);
-
-          if (lineasPorFila > maxLineas) maxLineas = lineasPorFila;
-        });
-
-        let alturaBase = 19;
-        if (rowNumber === 2) alturaBase = 24;
-        else if (rowNumber === 3) alturaBase = 20;
-        else if (valA === "GRADO" || valA === "CANTIDAD") alturaBase = 21;
-        else if (valA.startsWith("SECCIÓN ")) alturaBase = 22;
-        else if (valA.startsWith("REPRESENTACION GRAFICA")) alturaBase = 20;
-
-        const altoLinea = Math.max(12.5, tamFuenteMax * 1.5);
-        const alturaCalculada =
-          maxLineas > 1 ? Math.max(alturaBase, maxLineas * altoLinea + 5) : alturaBase;
-
-        row.height = Math.min(Math.round(alturaCalculada), 62);
+        if (lineasPorFila > maxLineas) maxLineas = lineasPorFila;
       });
 
-      // 3. Alineación en RESUMEN (concepto justificado, datos centrados, sin relleno extra)
-      const refRange = sheetJS["!ref"];
-      if (refRange) {
-        const rango = XLSX.utils.decode_range(refRange);
-        for (let r = rango.s.r; r <= rango.e.r; r++) {
-          const rowEj = wsEj.getRow(r + 1);
-          const v0 = String(sheetJS[XLSX.utils.encode_cell({ r, c: 0 })]?.v || "");
-          const esFilaResumen = [
-            "GRADO",
-            "CANTIDAD",
-            "Total de estudiantes",
-            "Total de evaluados",
-            "No evaluados",
-            "Trasladados"
-          ].includes(v0);
+      let alturaBase = 19;
+      if (rowNumber === 2) alturaBase = 24;
+      else if (rowNumber === 3) alturaBase = 20;
+      else if (valA === "GRADO" || valA === "CANTIDAD") alturaBase = 21;
+      else if (valA.startsWith("SECCIÓN ")) alturaBase = 22;
+      else if (valA.startsWith("REPRESENTACION GRAFICA")) alturaBase = 20;
 
-          if (esFilaResumen) {
-            for (let c = 1; c <= totalCols; c++) {
-              const cell = rowEj.getCell(c);
-              if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
-                cell.alignment = {
-                  ...(cell.alignment || {}),
-                  horizontal: c === 1 ? "justify" : "center",
-                  vertical: "middle",
-                  wrapText: c === 1
-                };
-              }
+      const altoLinea = Math.max(12.5, tamFuenteMax * 1.5);
+      const alturaCalculada =
+        maxLineas > 1 ? Math.max(alturaBase, maxLineas * altoLinea + 5) : alturaBase;
+
+      row.height = Math.min(Math.round(alturaCalculada), 62);
+    });
+
+    // 3. Alineación en RESUMEN (concepto justificado, datos centrados, sin relleno extra)
+    const refRange = sheetJS["!ref"];
+    if (refRange) {
+      const rango = XLSX.utils.decode_range(refRange);
+      for (let r = rango.s.r; r <= rango.e.r; r++) {
+        const rowEj = wsEj.getRow(r + 1);
+        const v0 = String(sheetJS[XLSX.utils.encode_cell({ r, c: 0 })]?.v || "");
+        const esFilaResumen = [
+          "GRADO",
+          "CANTIDAD",
+          "Total de estudiantes",
+          "Total de evaluados",
+          "No evaluados",
+          "Trasladados"
+        ].includes(v0);
+
+        if (esFilaResumen) {
+          for (let c = 1; c <= totalCols; c++) {
+            const cell = rowEj.getCell(c);
+            if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
+              cell.alignment = {
+                ...(cell.alignment || {}),
+                horizontal: c === 1 ? "justify" : "center",
+                vertical: "middle",
+                wrapText: c === 1
+              };
             }
           }
         }
       }
+    }
 
-      // 4. Fondo claro SOLO en encabezados + "TOTAL" en mayúsculas + filas de datos limpias
-      const tonoEncabezado = "FFEAF3EE";
-      const tonoSubEncabezado = "FFF4F8F6";
-      const tonoBorde = "FF9FB3A8";
+    // 4. Fondo claro SOLO en encabezados + "TOTAL" en mayúsculas + filas de datos limpias
+    const tonoEncabezado = "FFEAF3EE";
+    const tonoSubEncabezado = "FFF4F8F6";
+    const tonoBorde = "FF9FB3A8";
 
-      const normalizarTextoEncabezado = (txt) => {
-        const limpio = String(txt ?? "").trim();
-        if (!limpio) return "";
-        if (limpio.toLowerCase() === "total") return "TOTAL";
-        return limpio;
+    const normalizarTextoEncabezado = (txt) => {
+      const limpio = String(txt ?? "").trim();
+      if (!limpio) return "";
+      if (limpio.toLowerCase() === "total") return "TOTAL";
+      return limpio;
+    };
+
+    const esEncabezadoDetallado = (textoFila) => {
+      const u = textoFila.toUpperCase();
+      return (
+        u.includes("RESULTADOS CUANTITATIVOS") ||
+        u.includes("LOGRO DESTACADO") ||
+        u.includes("LOGRO ESPERADO") ||
+        u.includes("EN PROCESO") ||
+        u.includes("EN INICIO") ||
+        u.includes("RESULTADOS CUALITATIVOS") ||
+        u === "COMPETENCIA" ||
+        u === "N°" ||
+        u === "%"
+      );
+    };
+
+    const colToLetter = (colIdx) => {
+      let n = colIdx;
+      let s = "";
+      while (n > 0) {
+        const m = (n - 1) % 26;
+        s = String.fromCharCode(65 + m) + s;
+        n = Math.floor((n - 1) / 26);
+      }
+      return s;
+    };
+
+    // Detectar rango de filas del ANEXO para acotarlo a A:P (1..16) sin perder info ni grado
+    const anexoCols = Math.min(totalCols, 16); // A:P
+    let filaAnexoTit = null;
+    let filaAnexoInfo = null;
+    let filaAnexoCab = null;
+    const filasAnexoAlumnos = [];
+
+    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      const valA = String(row.getCell(1).value || "").trim();
+      const textos = [];
+      for (let c = 1; c <= totalCols; c++) {
+        const v = row.getCell(c).value;
+        const s = typeof v === "object" && v !== null ? (v.result ?? v.text ?? "") : (v ?? "");
+        if (String(s).trim()) textos.push(String(s).trim());
+      }
+      const joined = textos.join(" ").toUpperCase();
+
+      if (valA.toUpperCase().startsWith("ANEXO:") || joined.includes("ANEXO: RELACIÓN")) {
+        filaAnexoTit = rowNumber;
+      } else if (
+        filaAnexoTit &&
+        !filaAnexoInfo &&
+        (joined.includes("INSTITUCIÓN EDUCATIVA") || joined.includes("INSTITUCION EDUCATIVA"))
+      ) {
+        filaAnexoInfo = rowNumber;
+      } else if (
+        filaAnexoTit &&
+        !filaAnexoCab &&
+        joined.includes("APELLIDOS Y NOMBRES") &&
+        joined.includes("NOMBRE DE LA COMPETENCIA")
+      ) {
+        filaAnexoCab = rowNumber;
+      } else if (filaAnexoCab && /^\d{1,3}$/.test(valA)) {
+        filasAnexoAlumnos.push(rowNumber);
+      }
+    });
+
+    if (filaAnexoTit) {
+      const filaAnexoFin =
+        filasAnexoAlumnos.length > 0
+          ? filasAnexoAlumnos[filasAnexoAlumnos.length - 1]
+          : (filaAnexoCab || filaAnexoTit);
+
+      // Desarmar merges previos tanto en _merges como en model.merges dentro del Anexo
+      const refsMerges = new Set([
+        ...Object.keys(wsEj._merges || {}),
+        ...(Array.isArray(wsEj.model?.merges) ? wsEj.model.merges : [])
+      ]);
+
+      refsMerges.forEach((ref) => {
+        const match = String(ref).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+        if (!match) return;
+        const r1 = Number(match[2]);
+        const r2 = Number(match[4]);
+        if (r1 >= filaAnexoTit && r2 <= filaAnexoFin) {
+          try {
+            wsEj.unMergeCells(ref);
+          } catch (_) {}
+        }
+      });
+
+      const bordeAnexo = {
+        top: { style: "thin", color: { argb: tonoBorde } },
+        bottom: { style: "thin", color: { argb: tonoBorde } },
+        left: { style: "thin", color: { argb: tonoBorde } },
+        right: { style: "thin", color: { argb: tonoBorde } }
       };
 
-      const esEncabezadoDetallado = (textoFila) => {
-        const u = textoFila.toUpperCase();
-        return (
-          u.includes("RESULTADOS CUANTITATIVOS") ||
-          u.includes("LOGRO DESTACADO") ||
-          u.includes("LOGRO ESPERADO") ||
-          u.includes("EN PROCESO") ||
-          u.includes("EN INICIO") ||
-          u.includes("RESULTADOS CUALITATIVOS") ||
-          u === "COMPETENCIA" ||
-          u === "N°" ||
-          u === "%"
-        );
-      };
+      // 1. Título del Anexo (A:P)
+      try {
+        wsEj.mergeCells(filaAnexoTit, 1, filaAnexoTit, anexoCols);
+      } catch (_) {}
+      const rowTit = wsEj.getRow(filaAnexoTit);
+      const cellTit = rowTit.getCell(1);
+      cellTit.value = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN";
+      cellTit.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF1F3A2D" } };
+      cellTit.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
+      rowTit.height = 24;
+      for (let c = anexoCols + 1; c <= totalCols; c++) {
+        const cell = rowTit.getCell(c);
+        cell.value = null;
+        limpiarRellenoCelda(cell);
+        cell.border = {};
+      }
 
-      wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-        const valA = String(row.getCell(1).value || "").trim();
+      // 2. Línea de datos institucionales (A:P) - conservando su texto
+      if (filaAnexoInfo) {
+        const rowInfo = wsEj.getRow(filaAnexoInfo);
+        const textoInfoOriginal =
+          String(rowInfo.getCell(1).value || "").trim() ||
+          `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || "").trim()}   |   DOCENTE: ${String(docenteReal || "").trim()}   |   BIMESTRE: ${tituloBim}`;
 
-        const textosFila = [];
-        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-          const v = row.getCell(c).value;
-          const s = typeof v === "object" && v !== null ? (v.result ?? v.text ?? "") : (v ?? "");
-          if (String(s).trim()) textosFila.push(String(s).trim());
+        try {
+          wsEj.mergeCells(filaAnexoInfo, 1, filaAnexoInfo, anexoCols);
+        } catch (_) {}
+
+        const cellInfo = rowInfo.getCell(1);
+        cellInfo.value = textoInfoOriginal;
+        cellInfo.font = { name: "Calibri", size: 8.5, bold: true, color: { argb: "FF1E293B" } };
+        cellInfo.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+        rowInfo.height = 22;
+
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = rowInfo.getCell(c);
+          if (c > anexoCols) {
+            cell.value = null;
+            limpiarRellenoCelda(cell);
+            cell.border = {};
+          } else {
+            cell.border = bordeAnexo;
+          }
         }
-        const filaTexto = textosFila.join(" ");
+      }
 
-        // Encabezados de tablas DETALLADO (único relleno en este bloque)
-        if (esEncabezadoDetallado(filaTexto)) {
-          const esFilaNroPct = textosFila.includes("N°") && textosFila.includes("%");
-          const fillColor = esFilaNroPct ? tonoSubEncabezado : tonoEncabezado;
+      // 3. Cabecera y filas de alumnos (A: NRO, B:F NOMBRES, G:K COMPETENCIA, L:P GRADO Y SECCIÓN)
+      const filasACerrar = [
+        ...(filaAnexoCab ? [filaAnexoCab] : []),
+        ...filasAnexoAlumnos
+      ];
 
-          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-            const cell = row.getCell(c);
-            const rawVal = cell.value;
-            const currentTxt =
-              typeof rawVal === "object" && rawVal !== null
-                ? (rawVal.result ?? rawVal.text ?? "")
-                : (rawVal ?? "");
+      filasACerrar.forEach((rNum) => {
+        const esCab = rNum === filaAnexoCab;
+        const row = wsEj.getRow(rNum);
 
-            const normalizado = normalizarTextoEncabezado(currentTxt);
-            if (normalizado) cell.value = normalizado;
-
-            const tieneBorde =
-              cell.border?.top || cell.border?.bottom || cell.border?.left || cell.border?.right;
-
-            if (tieneBorde || normalizado) {
-              cell.fill = {
-                type: "pattern",
-                pattern: "solid",
-                fgColor: { argb: fillColor }
-              };
-              cell.font = {
-                name: "Calibri",
-                size: 8.5,
-                bold: true,
-                color: { argb: "FF1E293B" }
-              };
-              cell.alignment = {
-                horizontal: "justify",
-                vertical: "middle",
-                wrapText: true
-              };
-              cell.border = {
-                top: { style: "thin", color: { argb: tonoBorde } },
-                bottom: { style: "thin", color: { argb: tonoBorde } },
-                left: { style: "thin", color: { argb: tonoBorde } },
-                right: { style: "thin", color: { argb: tonoBorde } }
-              };
+        // Rescatar valor de GRADO Y SECCIÓN si estaba en columnas > 12 antes de descombinar
+        let valorGradoRescatado = String(row.getCell(12).value || "").trim();
+        if (!valorGradoRescatado) {
+          for (let c = 13; c <= totalCols; c++) {
+            const v = String(row.getCell(c).value || "").trim();
+            if (v) {
+              valorGradoRescatado = v;
+              break;
             }
           }
-          row.height = esFilaNroPct ? 20 : 22;
-          return;
         }
 
-        // Título de ANEXO: forzar visualización horizontal completa (sin partir en vertical)
-        if (
-          valA.toUpperCase().startsWith("ANEXO:") ||
-          filaTexto.toUpperCase().includes("ANEXO: RELACIÓN")
-        ) {
-          const cellA = row.getCell(1);
-          const textoFinal = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN";
-          cellA.value = textoFinal;
-
-          const mergeAnexo = mergesLista.find(
-            (m) => rowNumber >= m.r1 && rowNumber <= m.r2 && 1 >= m.c1 && 1 <= m.c2
-          );
-          if (!mergeAnexo || mergeAnexo.c2 - mergeAnexo.c1 < 10) {
-            try {
-              wsEj.mergeCells(rowNumber, 1, rowNumber, Math.min(totalCols, 25));
-            } catch (_) {
-              // Evita conflicto si ya existe un merge parcial
-            }
-          }
-
-          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-            limpiarRellenoCelda(row.getCell(c));
-          }
-
-          cellA.alignment = {
-            horizontal: "left",
-            vertical: "middle",
-            wrapText: false
-          };
-          cellA.font = {
-            name: "Calibri",
-            size: 10,
-            bold: true,
-            color: { argb: "FF1F3A2D" }
-          };
-          row.height = 24;
-          return;
+        if (!esCab && anexoCols >= 16) {
+          try { wsEj.mergeCells(rNum, 2, rNum, 6); } catch (_) {}
+          try { wsEj.mergeCells(rNum, 7, rNum, 11); } catch (_) {}
+          try { wsEj.mergeCells(rNum, 12, rNum, 16); } catch (_) {}
+        } else if (esCab && anexoCols >= 16) {
+          try { wsEj.mergeCells(rNum, 2, rNum, 6); } catch (_) {}
+          try { wsEj.mergeCells(rNum, 7, rNum, 11); } catch (_) {}
+          try { wsEj.mergeCells(rNum, 12, rNum, 16); } catch (_) {}
         }
 
-        // Encabezado de tabla del ANEXO (fondo claro solo aquí)
-        if (
-          filaTexto.toUpperCase().includes("APELLIDOS Y NOMBRES") &&
-          filaTexto.toUpperCase().includes("NOMBRE DE LA COMPETENCIA")
-        ) {
-          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-            const cell = row.getCell(c);
-            const hasVal = cell.value !== "" && cell.value !== null && cell.value !== undefined;
-            const hasBorder =
-              cell.border?.top || cell.border?.bottom || cell.border?.left || cell.border?.right;
-            if (hasVal || hasBorder) {
+        if (valorGradoRescatado) {
+          row.getCell(12).value = valorGradoRescatado;
+        }
+
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = row.getCell(c);
+          if (c > anexoCols) {
+            cell.value = null;
+            limpiarRellenoCelda(cell);
+            cell.border = {};
+          } else {
+            cell.border = bordeAnexo;
+            if (esCab) {
               cell.fill = {
                 type: "pattern",
                 pattern: "solid",
@@ -1981,92 +2042,143 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
                 color: { argb: "FF1E293B" }
               };
               cell.alignment = {
-                horizontal: c === 1 || c >= 18 ? "center" : "justify",
+                horizontal: c === 1 || c >= 12 ? "center" : "justify",
+                vertical: "middle",
+                wrapText: true
+              };
+            } else {
+              limpiarRellenoCelda(cell);
+              cell.font = {
+                name: "Calibri",
+                size: 8.5,
+                bold: false,
+                color: { argb: "FF1E293B" }
+              };
+              cell.alignment = {
+                horizontal: c === 1 || c >= 12 ? "center" : "justify",
                 vertical: "middle",
                 wrapText: true
               };
             }
           }
-          row.height = 22;
-          return;
         }
+        row.height = esCab ? 22 : 26;
+      });
 
-        // Filas de estudiantes del ANEXO: limpias, altura pareja y texto justificado
-        const esFilaAnexoAlumno = /^\d{2}$/.test(valA) && rowNumber > 200;
-        if (esFilaAnexoAlumno) {
-          let maxLineasAnexo = 1;
-          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-            const cell = row.getCell(c);
-            limpiarRellenoCelda(cell);
+      // Limpiar bordes/rellenos sobrantes a la derecha en título e info
+      [filaAnexoTit, filaAnexoInfo].filter(Boolean).forEach((rNum) => {
+        const row = wsEj.getRow(rNum);
+        for (let c = anexoCols + 1; c <= totalCols; c++) {
+          const cell = row.getCell(c);
+          cell.value = null;
+          limpiarRellenoCelda(cell);
+          cell.border = {};
+        }
+        const cellA = row.getCell(1);
+        if (rNum === filaAnexoTit) {
+          cellA.value = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN";
+          cellA.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFDC2626" } };
+          cellA.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
+          row.height = 24;
+        }
+      });
 
-            const rawVal = cell.value;
-            const txt =
-              typeof rawVal === "object" && rawVal !== null
-                ? (rawVal.result ?? rawVal.text ?? "")
-                : (rawVal ?? "");
-            const str = String(txt).trim();
-            if (!str) continue;
+      // Evitar que merges residuales fuera de A:P queden en el modelo
+      const limiteLetra = colToLetter(anexoCols);
+      void limiteLetra;
+    }
 
-            const esNro = c === 1;
-            const esGrado = c >= 18;
-            cell.alignment = {
-              horizontal: esNro || esGrado ? "center" : "justify",
-              vertical: "middle",
-              wrapText: true
+    // 5. Encabezados DETALLADO y filas de datos limpias (sin tocar el ANEXO ya cerrado)
+    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (filaAnexoTit && rowNumber >= filaAnexoTit) return;
+
+      const valA = String(row.getCell(1).value || "").trim();
+      const textosFila = [];
+      for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+        const v = row.getCell(c).value;
+        const s = typeof v === "object" && v !== null ? (v.result ?? v.text ?? "") : (v ?? "");
+        if (String(s).trim()) textosFila.push(String(s).trim());
+      }
+      const filaTexto = textosFila.join(" ");
+
+      if (esEncabezadoDetallado(filaTexto)) {
+        const esFilaNroPct = textosFila.includes("N°") && textosFila.includes("%");
+        const fillColor = esFilaNroPct ? tonoSubEncabezado : tonoEncabezado;
+
+        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+          const cell = row.getCell(c);
+          const rawVal = cell.value;
+          const currentTxt =
+            typeof rawVal === "object" && rawVal !== null
+              ? (rawVal.result ?? rawVal.text ?? "")
+              : (rawVal ?? "");
+
+          const normalizado = normalizarTextoEncabezado(currentTxt);
+          if (normalizado) cell.value = normalizado;
+
+          const tieneBorde =
+            cell.border?.top || cell.border?.bottom || cell.border?.left || cell.border?.right;
+
+          if (tieneBorde || normalizado) {
+            cell.fill = {
+              type: "pattern",
+              pattern: "solid",
+              fgColor: { argb: fillColor }
             };
             cell.font = {
               name: "Calibri",
               size: 8.5,
-              bold: false,
+              bold: true,
               color: { argb: "FF1E293B" }
             };
-
-            const mergeMatch = mergesLista.find(
-              (m) => c >= m.c1 && c <= m.c2 && rowNumber >= m.r1 && rowNumber <= m.r2
-            );
-            const anchoEfectivo = mergeMatch
-              ? anchoRangoCombinado(mergeMatch.c1, mergeMatch.c2)
-              : wsEj.getColumn(c).width || 10;
-
-            const lineas = calcularLineasTexto(str, anchoEfectivo, 1.18);
-            if (lineas > maxLineasAnexo) maxLineasAnexo = lineas;
+            cell.alignment = {
+              horizontal: "justify",
+              vertical: "middle",
+              wrapText: true
+            };
+            cell.border = {
+              top: { style: "thin", color: { argb: tonoBorde } },
+              bottom: { style: "thin", color: { argb: tonoBorde } },
+              left: { style: "thin", color: { argb: tonoBorde } },
+              right: { style: "thin", color: { argb: tonoBorde } }
+            };
           }
-          row.height = maxLineasAnexo > 1 ? Math.min(maxLineasAnexo * 13 + 4, 34) : 22;
-          return;
         }
+        row.height = esFilaNroPct ? 20 : 22;
+        return;
+      }
 
-        // Limpia relleno en filas de datos de DETALLADO y barras de sección
-        if (valA.startsWith("SECCIÓN ")) {
-          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-            limpiarRellenoCelda(row.getCell(c));
-          }
-          row.getCell(1).font = {
-            name: "Calibri",
-            size: 9.5,
-            bold: true,
-            color: { argb: "FF1F3A2D" }
-          };
-          row.height = Math.max(row.height || 22, 23);
+      if (valA.startsWith("SECCIÓN ")) {
+        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+          limpiarRellenoCelda(row.getCell(c));
         }
-      });
+        row.getCell(1).font = {
+          name: "Calibri",
+          size: 9.5,
+          bold: true,
+          color: { argb: "FF1F3A2D" }
+        };
+        row.height = Math.max(row.height || 22, 23);
+      }
+    });
 
-      // 5. Filas de datos de DETALLADO: limpias, justificada y altura contenida
-      wsEj.eachRow({ includeEmpty: false }, (row) => {
-        const valA = String(row.getCell(1).value || "").trim();
-        const qual = String(row.getCell(12).value || "").trim();
-        if (valA.toLowerCase().startsWith("gestiona proyectos") || qual.length > 140) {
-          for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-            limpiarRellenoCelda(row.getCell(c));
-          }
-          row.getCell(1).alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
-          for (let c = 12; c <= Math.min(totalCols, 25); c++) {
-            const cell = row.getCell(c);
-            if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
-              cell.alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
-            }
-          }
-          row.height = Math.max(row.height || 38, 44);
+    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (filaAnexoTit && rowNumber >= filaAnexoTit) return;
+      const valA = String(row.getCell(1).value || "").trim();
+      const qual = String(row.getCell(12).value || "").trim();
+      if (valA.toLowerCase().startsWith("gestiona proyectos") || qual.length > 140) {
+        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
+          limpiarRellenoCelda(row.getCell(c));
         }
+        row.getCell(1).alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
+        for (let c = 12; c <= Math.min(totalCols, 25); c++) {
+          const cell = row.getCell(c);
+          if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
+            cell.alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
+          }
+        }
+        row.height = Math.max(row.height || 38, 44);
+       }
       });
     }
 

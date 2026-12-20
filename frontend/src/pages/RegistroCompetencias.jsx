@@ -256,27 +256,35 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
       .filter((nombre) => nombre && String(nombre).trim());
   }, [alumnosFiltrados]);
 
-  const calcularPromedio = (nombre, compIdx) => {
-    const idEst = normalizarID(nombre);
-    if (!idEst) return "-";
-    let suma = 0, cont = 0;
-    for (let d = 1; d <= 4; d++) {
-      const valor = escala[notas[`${idEst}-${compIdx}-${d}`]];
-      if (valor > 0) { suma += valor; cont++; }
-    }
-    return cont === 0 ? "-" : inversa[Math.round(suma / cont)] || "-";
-  };
+  const obtenerDniPorNombre = useCallback((nombre) => {
+  if (!nombre) return "";
+  const limpio = String(nombre).trim();
+  if (/^\d{6,10}$/.test(limpio)) return limpio; // Ya es DNI
+  const key = limpio.toUpperCase();
+  return String(dnis[key] || normalizarID(limpio)).trim();
+}, [dnis]);
 
-  const calcularLogroBimestral = (nombre) => {
-    const idEst = normalizarID(nombre);
-    if (!idEst) return "-";
-    let sumaLetras = 0, contComp = 0;
-    competencias.forEach((_, cIdx) => {
-      const letraProm = calcularPromedio(nombre, cIdx);
-      if (letraProm !== "-") { sumaLetras += escala[letraProm]; contComp++; }
-    });
-    return contComp === 0 ? "-" : inversa[Math.round(sumaLetras / contComp)] || "-";
-  };
+const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
+  const dniKey = obtenerDniPorNombre(nombreOrDni);
+  if (!dniKey) return "-";
+  let suma = 0, cont = 0;
+  for (let d = 1; d <= 4; d++) {
+    const valor = escala[notas[`${dniKey}-${compIdx}-${d}`]];
+    if (valor > 0) { suma += valor; cont++; }
+  }
+  return cont === 0 ? "-" : inversa[Math.round(suma / cont)] || "-";
+  }, [notas, obtenerDniPorNombre]);
+
+  const calcularLogroBimestral = useCallback((nombreOrDni) => {
+  const dniKey = obtenerDniPorNombre(nombreOrDni);
+  if (!dniKey) return "-";
+  let sumaLetras = 0, contComp = 0;
+  competencias.forEach((_, cIdx) => {
+    const letraProm = calcularPromedio(dniKey, cIdx);
+    if (letraProm !== "-") { sumaLetras += escala[letraProm]; contComp++; }
+   });
+  return contComp === 0 ? "-" : inversa[Math.round(sumaLetras / contComp)] || "-";
+  }, [competencias, calcularPromedio, obtenerDniPorNombre]);
 
   const obtenerTextoBimestre = (num) => {
     const bimestres = {
@@ -2257,7 +2265,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
     const imageId = excelWb.addImage({ base64, extension: "png" });
     wsConsEj.addImage(imageId, {
       tl: { col: 0, row: filaGrafico },
-      ext: { width: 400, height: 210 }
+      ext: { width: 415, height: 210 }
     });
   });
 
@@ -2541,16 +2549,16 @@ return (
           {/* Selector de ESTADOS (Estadística eliminada como solicitaste) */}
           {!localStorage.getItem('dni_estudiante') && (
            <div className="flex items-center bg-slate-900 border border-pink-400 rounded-2xl h-[40px] overflow-hidden shadow-lg">
-            <select
-              value={filtroEstado}
+              <select
+               value={filtroEstado}
                onChange={(e) => setFiltroEstado(e.target.value)}
                  className="bg-pink-600 hover:bg-pink-400 text-white text-[10px] font-bold px-4 outline-none cursor-pointer uppercase tracking-tight h-full transition-colors">
-                   <option value="Todos" className="bg-slate-800">TODOS</option>
-                   <option value="Activo" className="bg-slate-800">ACTIVO</option>
-                   <option value="Retirado" className="bg-slate-800">RETIRADO</option>
-                   <option value="Trasladado" className="bg-slate-800">TRASLADADO</option>
-                   <option value="Ingresante" className="bg-slate-800">INGRESANTE</option>
-                 </select>
+                   <option value="TODOS" className="bg-slate-800">TODOS</option>
+                   <option value="ACTIVO" className="bg-slate-800">ACTIVO</option>
+                   <option value="RETIRADO" className="bg-slate-800">RETIRADO</option>
+                   <option value="TRASLADADO" className="bg-slate-800">TRASLADADO</option>
+                   <option value="INGRESANTE" className="bg-slate-800">INGRESANTE</option>
+              </select>
                </div>
                )}
             </div>
@@ -2636,106 +2644,106 @@ return (
             ))}
           </tr>
           </thead>
-         <tbody className={`text-[10px] ${perfilUsuario?.rol_id === 6 ? 'pointer-events-none' : ''}`}>
-         {alumnosOrdenados
-          .filter(({ nombre }) => {
-           const rolUsuario = Number(perfilUsuario?.rol_id);
-           const nombreKey = (nombre || "").toUpperCase().trim();
-           const dniEst = dnis[nombreKey];
-      
-           let coincideDocente = (rolUsuario === 1 || rolUsuario === 3);
-          if (!coincideDocente) {
+        <tbody className={`text-[10px] ${perfilUsuario?.rol_id === 6 ? 'pointer-events-none' : ''}`}>
+       {alumnosOrdenados
+       .filter(({ nombre }) => {
+       const rolUsuario = Number(perfilUsuario?.rol_id);
+       const nombreKey = (nombre || "").toUpperCase().trim();
+       const dniEst = dnis[nombreKey];
+
+        let coincideDocente = (rolUsuario === 1 || rolUsuario === 3);
+         if (!coincideDocente) {
          const idFila = normalizarID(nombre);
          const idUsuario = normalizarID(perfilUsuario?.nombre_completo);
          coincideDocente = idFila.includes(idUsuario) || idUsuario.includes(idFila);
          }
 
-        const estadoEst = estadosAlumnos[dniEst] || 'ACTIVO';
-        const coincideEstado = (filtroEstado === 'TODOS' || estadoEst === filtroEstado);
-        return coincideDocente && coincideEstado;
-        })
-        .map(({ nombre, originalIdx }, displayIdx) => {
-         const nombreEst = (nombre || "").toUpperCase().trim();
-         const dniEst = dnis[nombreEst];
-         const generoActual = generos[nombreEst] || "";
-         const estadoActual = estadosAlumnos[dniEst] || 'ACTIVO';
+        const filtroNorm = String(filtroEstado || 'TODOS').trim().toUpperCase();
+        if (filtroNorm === 'TODOS' || filtroNorm === 'TODO') {
+         return coincideDocente;
+        }
 
-        return (
-           <tr key={originalIdx} className="border-b border-slate-200 hover:bg-green-50/50 h-10 md:h-8">
-              {/* N° ORDEN - ESTÁTICO (Sticky left-0) */}
-               <td className="text-center sticky left-0 z-[40] bg-green-200 font-bold border-r border-slate-300 text-gray-600 w-6 min-w-[24px] text-[9px]">
-                {displayIdx + 1}
-                </td>
-                 {/* COLUMNA SEXO */}
-               <td className="hidden md:table-cell p-0 sticky left-7 z-20 bg-gray-200 border-r border-slate-300 w-8">
-              <select
+       const estadoEst = String(estadosAlumnos[dniEst] || 'ACTIVO').trim().toUpperCase();
+      return coincideDocente && estadoEst === filtroNorm;
+      })
+      .map(({ nombre, originalIdx }, displayIdx) => {
+      const nombreEst = (nombre || "").toUpperCase().trim();
+      const dniEst = dnis[nombreEst];
+      const generoActual = generos[nombreEst] || "";
+      const estadoActual = String(estadosAlumnos[dniEst] || 'ACTIVO').trim().toUpperCase();
+
+      return (
+        <tr key={`${dniEst || originalIdx}-${originalIdx}`} className="border-b border-slate-200 hover:bg-green-50/50 h-10 md:h-8">
+          {/* N° ORDEN - ESTÁTICO (Sticky left-0) */}
+          <td className="text-center sticky left-0 z-[40] bg-green-200 font-bold border-r border-slate-300 text-gray-600 w-6 min-w-[24px] text-[9px]">
+            {displayIdx + 1}
+          </td>
+          {/* COLUMNA SEXO */}
+          <td className="hidden md:table-cell p-0 sticky left-7 z-20 bg-gray-200 border-r border-slate-300 w-8">
+            <select
               disabled={esEstudiante}
               value={generoActual}
-               onChange={(e) => setGeneros(prev => ({ ...prev, [nombreEst]: e.target.value }))}
-               className={`w-full h-full text-center font-bold outline-none appearance-none bg-transparent ${
+              onChange={(e) => setGeneros(prev => ({ ...prev, [nombreEst]: e.target.value }))}
+              className={`w-full h-full text-center font-bold outline-none appearance-none bg-transparent ${
                 generoActual === 'H' ? 'text-blue-600' :
                 generoActual === 'M' ? 'text-pink-500' : 'text-gray-400'
-               }`}>
-               <option value="">-</option>
-               <option value="M">M</option>
-               <option value="H">H</option>
-             </select>
-            </td>
-           {/* COLUMNA NOMBRE - ESTÁTICO (Límite del scroll) */}
-           {/* En móvil se queda en left-6, en PC en left-14 por la columna Sexo */}
-           <td className="p-0 sticky left-8 md:left-14 z-[35] bg-white border-r border-slate-200 min-w-[115px] md:min-w-[250px] shadow-[4px_0_4px_-2px_rgba(0,0,0,0.15)]">
-             <div className="flex flex-col px-2 justify-center h-full min-h-[40px] md:min-h-0 leading-tight">
+              }`}>
+              <option value="">-</option>
+              <option value="M">M</option>
+              <option value="H">H</option>
+            </select>
+           </td>
+          {/* COLUMNA NOMBRE - ESTÁTICO */}
+          <td className="p-0 sticky left-8 md:left-14 z-[35] bg-white border-r border-slate-200 min-w-[115px] md:min-w-[250px] shadow-[4px_0_4px_-2px_rgba(0,0,0,0.15)]">
+            <div className="flex flex-col px-2 justify-center h-full min-h-[40px] md:min-h-0 leading-tight">
               <span className="font-bold uppercase text-[7.5px] md:text-[9px] text-slate-700 whitespace-normal break-words line-clamp-2">
                 {nombre}
-                </span>
-                <span className={`text-[7px] font-black uppercase tracking-tighter ${
-                  estadoActual === 'Activo' ? 'text-emerald-500' : 
-                  estadoActual === 'Trasladado' ? 'text-amber-500' : 
-                  estadoActual === 'Ingresante' ? 'text-blue-500' : 
-                  estadoActual === 'Retirado' ? 'text-red-500' : 'text-amber-500'
-                 }`}>
-                 {estadoActual}
-                </span>
-              </div>
-            </td>
+              </span>
+              <span className={`text-[7px] font-black uppercase tracking-tighter ${
+                estadoActual === 'ACTIVO' ? 'text-emerald-500' :
+                estadoActual === 'TRASLADADO' ? 'text-amber-500' :
+                estadoActual === 'INGRESANTE' ? 'text-blue-500' :
+                estadoActual === 'RETIRADO' ? 'text-red-500' : 'text-amber-500'
+              }`}>
+                {estadoActual}
+              </span>
+            </div>
+          </td>
+          {/* ÁREA DE NOTAS */}
+          {competencias.map((_, cIdx) => (
+            <React.Fragment key={cIdx}>
+              {[1, 2, 3, 4].map(dIdx => {
+                const notaKey = `${dniEst}-${cIdx}-${dIdx}`;
+                const notaValor = notas[notaKey] || "";
+                return (
+                  <td key={dIdx} className="p-0 border-r border-slate-200 w-6 min-w-[22px]">
+                    <select
+                      disabled={esEstudiante}
+                      value={notaValor}
+                      onChange={(e) => setNotas(prev => ({ ...prev, [notaKey]: e.target.value }))}
+                      className={`w-full h-full min-h-[32px] text-center font-bold outline-none appearance-none bg-transparent text-[9px] ${getColorNota(notaValor)}`}>
+                      <option value="">-</option>
+                      <option value="AD">AD</option>
+                      <option value="A">A</option>
+                      <option value="B">B</option>
+                      <option value="C">C</option>
+                    </select>
+                   </td>
+                 );
+               })}
+                <td className={`text-center font-black bg-green-50 border-r border-slate-200 text-[8px] w-7 min-w-[26px] ${getColorNota(calcularPromedio(dniEst, cIdx))}`}>
+                 {calcularPromedio(dniEst, cIdx)}
+                </td>
+                </React.Fragment>
+               ))}
 
-            {/* ÁREA DE NOTAS - SE DESPLAZA POR DEBAJO */}
-            {competencias.map((_, cIdx) => (
-              <React.Fragment key={cIdx}>
-                {[1, 2, 3, 4].map(dIdx => {
-                  const notaKey = `${dniEst}-${cIdx}-${dIdx}`; 
-                  const notaValor = notas[notaKey] || "";
-                  return (
-                   <td key={dIdx} className="p-0 border-r border-slate-200 w-6 min-w-[22px]">
-                      <select
-                         disabled={esEstudiante}
-                          value={notaValor}
-                          onChange={(e) => setNotas(prev => ({ ...prev, [notaKey]: e.target.value }))}
-                          className={`w-full h-full min-h-[32px] text-center font-bold outline-none appearance-none bg-transparent text-[9px] ${getColorNota(notaValor)}`}
-                          >
-                            <option value="">-</option>
-                            <option value="AD">AD</option>
-                            <option value="A">A</option>
-                            <option value="B">B</option>
-                            <option value="C">C</option>
-                        </select>
-                     </td>
-                    );
-                  })}
-                 {/* PROMEDIO COMPETENCIA */}
-                 <td className={`text-center font-black bg-green-50 border-r border-slate-200 text-[8px] w-7 min-w-[26px] ${getColorNota(calcularPromedio(dniEst, cIdx))}`}>
-                  {calcularPromedio(dniEst, cIdx)}
-                  </td>
-                   </React.Fragment>
-                   ))}
-
-                 {/* LOGRO FINAL - Sticky a la derecha */}
-                 <td className={`text-center font-black bg-yellow-200 sticky right-0 z-[30] border-l border-yellow-300 text-[9px] w-8 min-w-[32px] ${getColorNota(calcularLogroBimestral(dniEst))}`}>
-                  {calcularLogroBimestral(dniEst)}
-                 </td>
-               </tr>
-               );
-             })}
+               {/* LOGRO FINAL */}
+              <td className={`text-center font-black bg-yellow-200 sticky right-0 z-[30] border-l border-yellow-300 text-[9px] w-8 min-w-[32px] ${getColorNota(calcularLogroBimestral(dniEst))}`}>
+              {calcularLogroBimestral(dniEst)}
+              </td>
+             </tr>
+             );
+           })}
           </tbody>
          </table>
         </div>
@@ -2751,10 +2759,10 @@ return (
               <button onClick={handleGuardarTodo} className="flex-1 py-4 bg-slate-900 hover:bg-slate-400 text-white font-bold rounded-2xl text-xs uppercase">Sí, Guardar</button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
-};
+         </div>
+       )}
+     </div>
+   );
+ };
 
 export default RegistroCompetencias;

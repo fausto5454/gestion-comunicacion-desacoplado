@@ -1309,202 +1309,229 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                     </div>
                    </div>
                   {/* TABLA: SOLUCIÓN AL DESPLAZAMIENTO */}
-                <div className="p-2 md:p-4 flex-1">
-               <div className="bg-white border border-slate-200 shadow-2xl rounded-[1.5rem] overflow-hidden">
-                {/* Controles rápidos de scroll horizontal para móvil */}
-                 <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-200 md:hidden">
-                  <span className="text-[10px] font-bold text-slate-600 uppercase">
-                   Desliza D1 - D4 y PROM
+              <div className="p-2 md:p-4 flex-1 min-w-0">
+              <div className="bg-white border border-slate-200 shadow-2xl rounded-[1.5rem] overflow-hidden">
+              {/* Controles rápidos de scroll horizontal para móvil */}
+               <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-200 md:hidden">
+                <span className="text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap">
+                 Desliza D1 - D4 y PROM
                   </span>
-                   <div className="flex items-center gap-1.5">
+                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
-                    type="button"
-                     onClick={() => tablaScrollRef.current?.scrollBy({ left: -180, behavior: 'smooth' })}
+                      type="button"
+                      onClick={() => tablaScrollRef.current?.scrollBy({ left: -180, behavior: 'smooth' })}
                       className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-black text-slate-700 active:scale-95">
                       ← Izq
-                       </button>
-                        <button
-                         type="button"
-                          onClick={() => tablaScrollRef.current?.scrollBy({ left: 180, behavior: 'smooth' })}
-                           className="px-2.5 py-1 rounded-lg bg-emerald-600 text-[10px] font-black text-white active:scale-95">
-                            Der →
-                        </button>
-                      </div>
-                     </div>
+                    </button>
+                    <button
+                   type="button"
+                   onClick={() => tablaScrollRef.current?.scrollBy({ left: 180, behavior: 'smooth' })}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 text-[10px] font-black text-white active:scale-95">
+                  Der →
+                 </button>
+                </div>
+               </div>
 
-                   {/* Contenedor con scroll horizontal SOLAMENTE */}
-                  <div ref={tablaScrollRef} className="overflow-x-auto touch-pan-x custom-scrollbar shadow-xl rounded-lg">
-                 <table className="w-max md:w-full min-w-[780px] md:min-w-[1022px] border-collapse table-auto">
-                <thead>
-              <tr className="bg-slate-600 text-white text-[9px] uppercase font-bold h-10">
+             {/* Contenedor con scroll horizontal SOLAMENTE */}
+          <div
+         ref={tablaScrollRef}
+        className="overflow-x-auto custom-scrollbar shadow-xl rounded-lg">
+        <table
+         className="w-max border-collapse table-fixed"
+         style={{
+           minWidth: `${(typeof window !== 'undefined' && window.innerWidth >= 768 ? 320 : 190) + dimensiones.length * 180}px`,
+            }}>
+           <thead>
+            <tr className="bg-slate-600 text-white text-[9px] uppercase font-bold h-11">
             {/* N° */}
             <th
-              rowSpan="2"
-              className="p-1 w-9 md:w-10 min-w-[36px] md:min-w-[40px] sticky left-0 z-50 bg-emerald-700 border-r border-b border-green-500 text-center">
-              N°
+           rowSpan="2"
+           className="p-1 w-10 sticky left-0 z-50 bg-emerald-700 border-r border-b border-green-500 text-center">
+           N°
+         </th>
+
+        {/* SEXO - Solo escritorio */}
+        <th
+          rowSpan="2"
+          className="hidden md:table-cell p-1 w-10 sticky left-10 z-50 bg-pink-700 border-r border-b border-green-500 text-center">
+          SEXO
+        </th>
+
+        {/* APELLIDOS Y NOMBRES */}
+        <th
+          rowSpan="2"
+          className="w-[100px] md:w-[220px] sticky left-10 md:left-20 z-40 bg-slate-600 border-r border-b border-slate-400 text-center px-1.5 shadow-[3px_0_3px_-2px_rgba(0,0,0,0.3)]">
+          <div className="text-[10px] leading-tight whitespace-normal md:whitespace-nowrap flex items-center justify-center h-full">
+            APELLIDOS Y NOMBRES
+          </div>
+        </th>
+
+        {/* DIMENSIONES: 2 líneas con ancho garantizado */}
+        {dimensiones.map((d, i) => {
+        const label = typeof d === 'object' ? d?.nombre ?? d?.titulo ?? '' : String(d ?? '');
+         return (
+         <th
+          key={i}
+          colSpan="5"
+          className="px-1.5 py-1 border-r border-b border-slate-400 bg-slate-600 text-center align-middle">
+          <div
+           className="w-full overflow-hidden text-[7px] md:text-[8px] leading-[1.1] whitespace-normal break-words line-clamp-2"
+           title={label}>
+            {label}
+          </div>
+         </th>
+         );
+        })}
+
+        {/* NOTA FINAL */}
+        <th
+          rowSpan="2"
+          className="p-0.5 w-12 sticky right-0 z-50 bg-yellow-400 text-slate-800 font-black border-l border-b border-yellow-500 text-center text-[8px] md:text-[9px] leading-tight">
+          NOTA FINAL
+        </th>
+      </tr>
+
+      <tr className="bg-slate-800 text-white text-[9px] text-center uppercase h-7">
+        {dimensiones.map((_, i) => (
+          <React.Fragment key={i}>
+            <th className="w-8 min-w-[32px] border-r border-green-600/50">D1</th>
+            <th className="w-8 min-w-[32px] border-r border-green-600/50">D2</th>
+            <th className="w-8 min-w-[32px] border-r border-green-600/50">D3</th>
+            <th className="w-8 min-w-[32px] border-r border-green-600/50">D4</th>
+            <th className="w-10 min-w-[40px] bg-emerald-500 font-bold border-r border-green-600">
+              PROM
             </th>
+          </React.Fragment>
+        ))}
+      </tr>
+    </thead>
 
-               {/* SEXO - Solo escritorio */}
-                <th
-                 rowSpan="2"
-                 className="hidden md:table-cell p-1 w-10 min-w-[40px] sticky left-10 z-50 bg-pink-700 border-r border-b border-green-500 text-center">
-                 SEXO
-                 </th>
+    <tbody className={`text-[10px] ${esEstudiante ? 'pointer-events-none' : ''}`}>
+    {alumnosFiltrados.map((nombre, idx) => {
+      const nombreEst = nombre.toUpperCase().trim();
+      const dniEst = dnis[nombreEst];
+      const generoActual = generos[nombreEst] || '';
+      const estadoActual = String(estadosAlumnos[dniEst] || 'ACTIVO').trim().toUpperCase();
+      const promedioGeneral = calcularPromedioGeneral(dniEst);
 
-                 {/* APELLIDOS Y NOMBRES - Pegado a N° en móvil y a SEXO en escritorio */}
-                <th
-                 rowSpan="2"
-                 className="w-[95px] sm:w-[125px] md:w-[260px] sticky left-9 md:left-20 z-40 bg-slate-600 border-r border-b border-slate-400 text-center px-1 shadow-[3px_0_3px_-2px_rgba(0,0,0,0.3)]">
-               <div className="text-[9px] md:text-[10px] leading-tight whitespace-normal md:whitespace-nowrap flex items-center justify-center h-full">
-                APELLIDOS Y NOMBRES
-               </div>
-            </th>
+    return (
+      <tr
+        key={`${dniEst || idx}-${idx}`}
+        className="border-b border-slate-200 hover:bg-emerald-50/40 h-9">
+        {/* N° */}
+        <td className="text-center sticky left-0 z-40 bg-emerald-100 font-bold border-r border-slate-300 text-slate-700 w-9 md:w-10 min-w-[36px] md:min-w-[40px] text-[9px]">
+          {idx + 1}
+        </td>
 
-            {dimensiones.map((c, i) => (
-              <th
-                key={i}
-                colSpan="5"
-                className="p-1 border-r border-b border-slate-400 bg-slate-600 text-center text-[8px] leading-tight whitespace-normal">
-                {c}
-              </th>
-            ))}
+        {/* SEXO - Solo escritorio */}
+        <td className="hidden md:table-cell p-0 sticky left-10 z-30 bg-slate-100 border-r border-slate-300 w-10 min-w-[40px]">
+          <select
+            disabled={esEstudiante}
+            value={generoActual}
+            onChange={(e) =>
+              setGeneros((prev) => ({ ...prev, [nombreEst]: e.target.value }))
+            }
+            className={`w-full h-full text-center font-bold outline-none appearance-none bg-transparent ${
+              generoActual === 'H'
+                ? 'text-blue-600'
+                : generoActual === 'M'
+                ? 'text-pink-600'
+                : 'text-slate-400'
+            }`}>
+            <option value="">-</option>
+            <option value="M">M</option>
+            <option value="H">H</option>
+          </select>
+        </td>
 
-            <th
-              rowSpan="2"
-              className="px-0.5 py-1 w-9 md:w-[44px] min-w-[36px] md:min-w-[44px] max-w-[44px] sticky right-0 z-50 bg-yellow-400 text-slate-800 border-l border-b border-yellow-500 text-center text-[6.5px] md:text-[11px] leading-[1.05] tracking-tighter break-words shadow-[-3px_0_6px_-2px_rgba(0,0,0,0.2)]">
-              NOTA FINAL
-            </th>
-          </tr>
+        {/* APELLIDOS Y NOMBRES */}
+        <td className="p-0 sticky left-[36px] md:left-20 z-[35] bg-white border-r border-slate-200 w-[110px] sm:w-[135px] md:w-[260px] min-w-[110px] md:min-w-[260px] shadow-[4px_0_4px_-2px_rgba(0,0,0,0.15)]">
+          <div className="flex flex-col px-1.5 md:px-2 justify-center h-full min-h-[36px] leading-tight">
+            <span className="font-bold uppercase text-[7px] md:text-[9px] text-slate-700 whitespace-normal break-words line-clamp-2">
+              {nombre}
+            </span>
+            <span
+              className={`text-[7px] font-black uppercase ${
+                estadoActual === 'ACTIVO'
+                  ? 'text-emerald-600'
+                  : estadoActual === 'TRASLADADO'
+                  ? 'text-amber-600'
+                  : estadoActual === 'INGRESANTE'
+                  ? 'text-blue-600'
+                  : 'text-red-600'
+              }`}>
+              {estadoActual}
+            </span>
+          </div>
+        </td>
 
-          <tr className="bg-slate-800 text-white text-[9px] text-center uppercase h-7">
-            {dimensiones.map((_, i) => (
-              <React.Fragment key={i}>
-                <th className="w-7 md:w-8 min-w-[26px] md:min-w-[32px] border-r border-green-600/50">D1</th>
-                <th className="w-7 md:w-8 min-w-[26px] md:min-w-[32px] border-r border-green-600/50">D2</th>
-                <th className="w-7 md:w-8 min-w-[26px] md:min-w-[32px] border-r border-green-600/50">D3</th>
-                <th className="w-7 md:w-8 min-w-[26px] md:min-w-[32px] border-r border-green-600/50">D4</th>
-                <th className="w-8 md:w-9 min-w-[30px] md:min-w-[36px] bg-emerald-500 font-bold border-r border-green-600">
-                  PROM
-                </th>
-              </React.Fragment>
-            ))}
-          </tr>
-        </thead>
+        {/* D1 - D4 + PROM */}
+        {dimensiones.map((_, dimIdx) => {
+          const promDim = calcularPromedioDimension(dniEst, dimIdx);
+          return (
+            <React.Fragment key={`dim-${dniEst}-${dimIdx}`}>
+              {[1, 2, 3, 4].map((dIdx) => {
+                const notaKey = `${dniEst}-${dimIdx}-${dIdx}`;
+                const notaEntera = parsearNota20(notas[notaKey]);
+                const valorSelect = notaEntera === null ? '' : String(notaEntera);
 
-        <tbody className={`text-[10px] ${esEstudiante ? 'pointer-events-none' : ''}`}>
-          {alumnosFiltrados.map((nombre, idx) => {
-            const nombreEst = nombre.toUpperCase().trim();
-            const dniEst = dnis[nombreEst];
-            const generoActual = generos[nombreEst] || '';
-            const estadoActual = String(estadosAlumnos[dniEst] || 'ACTIVO').trim().toUpperCase();
-            const promedioGeneral = calcularPromedioGeneral(dniEst);
-
-            return (
-              <tr
-                key={`${dniEst || idx}-${idx}`}
-                className="border-b border-slate-200 hover:bg-emerald-50/40 h-9">
-                <td className="text-center sticky left-0 z-40 bg-emerald-100 font-bold border-r border-slate-300 text-slate-700 w-9 md:w-10 min-w-[36px] md:min-w-[40px] text-[9px]">
-                  {idx + 1}
-                </td>
-
-                <td className="hidden md:table-cell p-0 sticky left-10 z-30 bg-slate-100 border-r border-slate-300 w-10 min-w-[40px]">
-                  <select
-                    disabled={esEstudiante}
-                    value={generoActual}
-                    onChange={(e) =>
-                      setGeneros((prev) => ({ ...prev, [nombreEst]: e.target.value }))
-                    }
-                    className={`w-full h-full text-center font-bold outline-none appearance-none bg-transparent ${
-                      generoActual === 'H'
-                        ? 'text-blue-600'
-                        : generoActual === 'M'
-                        ? 'text-pink-600'
-                        : 'text-slate-400'
-                    }`}>
-                    <option value="">-</option>
-                    <option value="M">M</option>
-                    <option value="H">H</option>
-                  </select>
-                </td>
-
-                <td className="p-0 sticky left-9 md:left-20 z-[35] bg-white border-r border-slate-200 w-[95px] sm:w-[125px] md:w-[260px] shadow-[4px_0_4px_-2px_rgba(0,0,0,0.15)]">
-                  <div className="flex flex-col px-1.5 md:px-2 justify-center h-full min-h-[36px] leading-tight">
-                    <span className="font-bold uppercase text-[7px] md:text-[9px] text-slate-700 whitespace-normal break-words line-clamp-2">
-                      {nombre}
-                    </span>
-                    <span
-                      className={`text-[7px] font-black uppercase ${
-                        estadoActual === 'ACTIVO'
-                          ? 'text-emerald-600'
-                          : estadoActual === 'TRASLADADO'
-                          ? 'text-amber-600'
-                          : estadoActual === 'INGRESANTE'
-                          ? 'text-blue-600'
-                          : 'text-red-600'
-                         }`}>
-                       {estadoActual}
-                     </span>
-                   </div>
-                 </td>
-
-                {dimensiones.map((_, dimIdx) => {
-                  const promDim = calcularPromedioDimension(dniEst, dimIdx);
-                  return (
-                    <React.Fragment key={`dim-${dniEst}-${dimIdx}`}>
-                      {[1, 2, 3, 4].map((dIdx) => {
-                        const notaKey = `${dniEst}-${dimIdx}-${dIdx}`;
-                        const notaEntera = parsearNota20(notas[notaKey]);
-                        const valorSelect = notaEntera === null ? '' : String(notaEntera);
-
-                        return (
-                          <td
-                            key={notaKey}
-                            className="p-0 border-r border-slate-200 w-7 md:w-8 min-w-[26px] md:min-w-[32px] h-9 bg-white">
-                            <select
-                              disabled={esEstudiante}
-                              value={valorSelect}
-                              onChange={(e) => {
-                              const val = e.target.value;
-                              setNotas((prev) => ({
-                              ...prev,
-                              [notaKey]: val === '' ? '' : Number(val),
-                              }));
-                              }}
-                              style={{
-                              color: valorSelect === '' ? '#334155' : getEstiloOpcionNota(Number(valorSelect)).color,
-                              }}
-                              className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
-                              valorSelect
-                              )}`}>
-                              <option value="" style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
-                              {OPCIONES_NOTAS_20.map((n) => (
-                                <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>
-                                  {n}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        );
-                      })}
-                      <td
-                        className={`text-center bg-emerald-50 border-r border-slate-200 text-[10px] md:text-[11px] w-8 md:w-9 min-w-[30px] md:min-w-[36px] ${getColorNota(
-                          promDim
-                        )}`}>
-                        {promDim !== null ? promDim : '-'}
-                      </td>
-                    </React.Fragment>
-                  );
-                })}
-                <td
-                  className={`text-center bg-yellow-200 sticky right-0 z-30 border-l border-yellow-300 text-[12px] md:text-[11px] w-9 md:w-[44px] min-w-[36px] md:min-w-[44px] max-w-[44px] ${getColorNota(
-                  promedioGeneral
-                  )}`}>
-                     {promedioGeneral !== null ? promedioGeneral : '-'}
-                    </td>
-                  </tr>
+                return (
+                  <td
+                    key={notaKey}
+                    className="p-0 border-r border-slate-200 w-7 md:w-8 min-w-[28px] md:min-w-[32px] h-9 bg-white">
+                    <select
+                      disabled={esEstudiante}
+                      value={valorSelect}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNotas((prev) => ({
+                          ...prev,
+                          [notaKey]: val === '' ? '' : Number(val),
+                        }));
+                      }}
+                      style={{
+                        color:
+                          valorSelect === ''
+                            ? '#334155'
+                            : getEstiloOpcionNota(Number(valorSelect)).color,
+                      }}
+                      className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
+                        valorSelect
+                      )}`}>
+                      <option
+                        value=""
+                        style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
+                        {OPCIONES_NOTAS_20.map((n) => (
+                        <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>
+                          {n}
+                         </option>
+                       ))}
+                     </select>
+                   </td>
                  );
                })}
-             </tbody>
+
+              <td
+                className={`text-center bg-emerald-50 border-r border-slate-200 text-[10px] md:text-[11px] w-9 md:w-10 min-w-[36px] md:min-w-[40px] ${getColorNota(
+                  promDim
+                   )}`}>
+                   {promDim !== null ? promDim : '-'}
+                    </td>
+                     </React.Fragment>
+                      );
+                      })}
+
+                      {/* NOTA FINAL */}
+                      <td
+                      className={`text-center bg-yellow-200 sticky right-0 z-40 border-l border-yellow-300 text-[12px] md:text-[11px] w-10 md:w-[48px] min-w-[40px] md:min-w-[48px] max-w-[48px] ${getColorNota(
+                      promedioGeneral
+                      )}`}>
+                     {promedioGeneral !== null ? promedioGeneral : '-'}
+                     </td>
+                   </tr>
+                  );
+                })}
+            </tbody>
            </table>
          </div>
        </div>

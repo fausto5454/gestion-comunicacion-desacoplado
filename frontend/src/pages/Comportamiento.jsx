@@ -1334,7 +1334,7 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
 
                    {/* Contenedor con scroll horizontal SOLAMENTE */}
                   <div ref={tablaScrollRef} className="overflow-x-auto touch-pan-x custom-scrollbar shadow-xl rounded-lg">
-                 <table className="w-max md:w-full min-w-[780px] md:min-w-[1000px] border-collapse table-auto">
+                 <table className="w-max md:w-full min-w-[780px] md:min-w-[1015px] border-collapse table-auto">
                 <thead>
               <tr className="bg-slate-600 text-white text-[9px] uppercase font-bold h-10">
             {/* N° */}

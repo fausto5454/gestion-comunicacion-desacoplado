@@ -17,26 +17,73 @@ const areasConfig = {
     "RELIGIÓN": ["CONSTRUYE SU IDENTIDAD COMO PERSONA DIGNA", "ASUME LA EXPERIENCIA DEL ENCUENTRO"],
     "INGLÉS": ["SE COMUNICA ORALMENTE", "LEE TEXTOS ESCRITOS", "ESCRIBE TEXTOS"]
   };
+ 
+  const OPCIONES_NOTAS_20 = Array.from({ length: 21 }, (_, n) => n);
 
-const escala = { "AD": 4, "A": 3, "B": 2, "C": 1, "": 0 };
-const inversa = { 4: "AD", 3: "A", 2: "B", 1: "C", 0: "-" };
-const normalizarID = (t) => t ? String(t).trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
+  const normalizarID = (t) =>
+      t ? String(t).trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
 
-const CONCLUSIONES_DEFAULT = {
-  AD: "Felicitaciones, lograste superar el nivel previsto y demostraste dominio destacado en la competencia.",
-  A: "Felicitaciones, lograste la competencia prevista evidenciando el desempeño esperado.",
-  B: "El estudiante está en proceso de lograr la competencia y requiere acompañamiento y mayor práctica.",
-  C: "No cuenta con evidencia para determinar el logro"
+  const parsearNota20 = (val) => {
+   if (val === null || val === undefined || val === "" || val === "-") return null;
+   const limpio = String(val).trim();
+   if (!/^\d+$/.test(limpio)) return null;
+   const num = Number(limpio);
+   return Number.isInteger(num) && num >= 0 && num <= 20 ? num : null;
+  };
+
+  const COLORES_VIGESIMALES = {
+   "0 - 10": "FF0000",
+   "11 - 20": "000000"
+ };
+
+ const getColorNota = (nota) => {
+  if (nota === null || nota === undefined || nota === "" || nota === "-") {
+    return "text-slate-700";
+  }
+  if (typeof nota === "string") {
+    const limpio = nota.trim();
+    if (limpio === "0 - 10") return "text-red-600 font-normal";
+    if (limpio === "11 - 20") return "text-blue-900 font-normal";
+  }
+  const num = redondearNota20(nota);
+  if (num === null) return "text-slate-900";
+  return num <= 10 ? "text-red-600 font-normal" : "text-blue-900 font-normal";
+ };
+
+ const redondearNota20 = (valor, modo = "round") => {
+  if (valor === null || valor === undefined || valor === "" || valor === "-") {
+    return null;
+   }
+   const num = typeof valor === "number"
+     ? valor
+     : Number(String(valor).replace(",", ".").trim());
+   if (!Number.isFinite(num) || num < 0 || num > 20) return null;
+
+   if (modo === "floor") return Math.floor(num);
+   if (modo === "ceil") return Math.ceil(num);
+   return Math.round(num);
+ };
+
+ const getColorNota20 = (nota) => {
+  if (typeof nota === "string" && COLORES_VIGESIMALES[nota.trim()]) {
+    return COLORES_VIGESIMALES[nota.trim()];
+  }
+  const num = redondearNota20(nota);
+  if (num === null) return COLORES_VIGESIMALES["11 - 20"];
+  return num <= 10 ? COLORES_VIGESIMALES["0 - 10"] : COLORES_VIGESIMALES["11 - 20"];
 };
 
-const resolverConclusionSiagie = (nota, textoEditado = "") => {
-  const personalizado = String(textoEditado || "").trim();
-  if (personalizado) return personalizado;
-
-  const nivel = String(nota || "").trim().toUpperCase();
-  if (!nivel || nivel === "-") return "";
-  return CONCLUSIONES_DEFAULT[nivel] || "";
+const resolverConclusion20 = (nota) => {
+  const n = parsearNota20(nota);
+  if (n === null) return "";
+  if (n >= 18) return "Destacado (18-20): supera el nivel previsto con dominio destacado.";
+  if (n >= 14) return "Logrado (14-17): evidencia desempeño satisfactorio en la competencia.";
+  if (n >= 11) return "En proceso (11-13): requiere práctica guiada para consolidar el logro.";
+  return "En inicio (0-10): requiere acompañamiento cercano y plan de recuperación.";
 };
+
+const resolverConclusionSiagie = (nota, textoEditado = "") =>
+  String(textoEditado || "").trim() || resolverConclusion20(nota);
 
 const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion }) => {
   const [grado, setGrado] = useState(""); 
@@ -60,6 +107,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
   const esAdmin = rolActual === 1;
 
   const [asignacionesDocente, setAsignacionesDocente] = useState([]);
+
   useEffect(() => {
     const fetchGradosYAreas = async () => {
      if (!perfilUsuario?.id_usuario) return;
@@ -185,33 +233,28 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
           .eq('seccion', seccionDB);
 
       const nuevasNotas = {};
-
-      if (califData && califData.length > 0) {
-        matriculados.forEach(m => {
-          const dniBusqueda = String(m.dni_estudiante).trim();
-          const reg = califData.find(r => String(r.dni_estudiante).trim() === dniBusqueda);
-          
-          if (reg) {
-            for (let c = 1; c <= 4; c++) {
-              for (let d = 1; d <= 4; d++) {
-                const val = reg[`c${c}_d${d}`];
-                if (val && val !== '-') {
-                  // Mantenemos tu estructura de llaves para el estado 'notas'
-                  nuevasNotas[`${dniBusqueda}-${c-1}-${d}`] = val;
-                }
+        (califData || []).forEach(reg => {
+          const dniBusqueda = String(reg.dni_estudiante).trim();
+          if (!Object.values(mapaDnis).includes(dniBusqueda)) return;
+          for (let c = 1; c <= 4; c++) {
+            for (let d = 1; d <= 4; d++) {
+              const num = parsearNota20(reg[`c${c}_d${d}`]);
+              if (num !== null) {
+                nuevasNotas[`${dniBusqueda}-${c - 1}-${d}`] = num;
               }
             }
           }
-        });
-      }
-      setNotas(nuevasNotas);
+         });
+        setNotas(nuevasNotas);
+       } else {
+        setNotas({});
+       }
+     } catch (err) {
+      console.error("Error en sincronización por DNI:", err.message);
+     } finally {
+      setLoading(false);
     }
-  } catch (err) {
-    console.error("❌ Error en sincronización por DNI:", err.message);
-  } finally {
-    setLoading(false);
-  }
-  }, [grado, area, bimestre, perfilUsuario, esEstudiante]);
+   }, [grado, area, bimestre, perfilUsuario, esEstudiante]);
 
    useEffect(() => {
     if (opcionesPermitidas.areas.length > 0 && (!area || !opcionesPermitidas.areas.includes(area))) {
@@ -221,7 +264,7 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
 
     useEffect(() => {
     cargarDatos();
-    }, [grado, area, bimestre]);
+    }, [grado, area, bimestre, cargarDatos]);
 
   const alumnosOrdenados = useMemo(() => {
     return [...alumnos].map((nombre, originalIdx) => ({ nombre, originalIdx }))
@@ -262,28 +305,36 @@ const RegistroCompetencias = ({ perfilUsuario, session, areaNombre, gradoSeccion
   if (/^\d{6,10}$/.test(limpio)) return limpio; // Ya es DNI
   const key = limpio.toUpperCase();
   return String(dnis[key] || normalizarID(limpio)).trim();
-}, [dnis]);
+ }, [dnis]);
 
-const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
+ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   const dniKey = obtenerDniPorNombre(nombreOrDni);
-  if (!dniKey) return "-";
-  let suma = 0, cont = 0;
+  if (!dniKey) return null;
+  let suma = 0;
+  let cont = 0;
   for (let d = 1; d <= 4; d++) {
-    const valor = escala[notas[`${dniKey}-${compIdx}-${d}`]];
-    if (valor > 0) { suma += valor; cont++; }
+    const n = parsearNota20(notas[`${dniKey}-${compIdx}-${d}`]);
+    if (n !== null) {
+      suma += n;
+      cont++;
+    }
   }
-  return cont === 0 ? "-" : inversa[Math.round(suma / cont)] || "-";
-  }, [notas, obtenerDniPorNombre]);
+  return cont === 0 ? null : Math.round(suma / cont);
+ }, [notas, obtenerDniPorNombre]);
 
-  const calcularLogroBimestral = useCallback((nombreOrDni) => {
+ const calcularLogroBimestral = useCallback((nombreOrDni) => {
   const dniKey = obtenerDniPorNombre(nombreOrDni);
-  if (!dniKey) return "-";
-  let sumaLetras = 0, contComp = 0;
+  if (!dniKey) return null;
+  let suma = 0;
+  let cont = 0;
   competencias.forEach((_, cIdx) => {
-    const letraProm = calcularPromedio(dniKey, cIdx);
-    if (letraProm !== "-") { sumaLetras += escala[letraProm]; contComp++; }
+    const prom = calcularPromedio(dniKey, cIdx);
+    if (prom !== null) {
+      suma += prom;
+      cont++;
+    }
    });
-  return contComp === 0 ? "-" : inversa[Math.round(sumaLetras / contComp)] || "-";
+   return cont === 0 ? null : Math.round(suma / cont);
   }, [competencias, calcularPromedio, obtenerDniPorNombre]);
 
   const obtenerTextoBimestre = (num) => {
@@ -316,7 +367,7 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   return base64 ? { base64, extension } : null;
 };
 
- const exportarExcel = async (bimestreSeleccionado = bimestre) => {
+const exportarExcel = async (bimestreSeleccionado = bimestre) => {
   // 1. OBTENCIÓN Y FILTRADO DE ESTUDIANTES SEGÚN FILTRO ACTIVO EN PANTALLA
   const alumnosValidos = alumnosFiltrados
     .map((item) => (typeof item === 'string' ? item : item?.nombre))
@@ -331,6 +382,16 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     return;
   }
 
+  const normalizarRgb = (hex, fallback = '000000') => {
+    const limpio = String(hex || '').replace('#', '').trim().toUpperCase();
+    return /^[0-9A-F]{6}$/.test(limpio) ? limpio : fallback;
+  };
+
+  const anioExport =
+    typeof anioLectivo !== 'undefined' && anioLectivo
+      ? anioLectivo
+      : new Date().getFullYear();
+
   const numComp = competencias.length;
   const colLogroIdx = 3 + (numComp * 5);
 
@@ -340,51 +401,50 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   const colDocenteEnd = colLogroIdx + 5;
   const totalCols = Math.max(colLogroIdx + 6, colDocenteEnd + 1);
 
-  const filaVaciaUniforme = () => Array.from({ length: totalCols }, () => ({ v: "", s: {} }));
+  const filaVaciaUniforme = () => Array.from({ length: totalCols }, () => ({ v: '', s: {} }));
 
-  // 2. ESTILOS BASE
+  // 2. ESTILOS BASE (ALINEADOS A COMPORTAMIENTO)
   const estiloTituloPrincipal = {
-    font: { bold: true, sz: 14, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "16A34A" } },
-    alignment: { horizontal: "center", vertical: "center" }
+    font: { bold: true, sz: 14, color: { rgb: 'FFFFFF' } },
+    fill: { fgColor: { rgb: '16A34A' } },
+    alignment: { horizontal: 'center', vertical: 'center' }
   };
   const borderThin = {
-    top: { style: "thin" },
-    bottom: { style: "thin" },
-    left: { style: "thin" },
-    right: { style: "thin" }
+    top: { style: 'thin', color: { rgb: 'CBD5E1' } },
+    bottom: { style: 'thin', color: { rgb: 'CBD5E1' } },
+    left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+    right: { style: 'thin', color: { rgb: 'CBD5E1' } }
   };
   const estiloBase = {
-    font: { sz: 8 },
+    font: { sz: 8, color: { rgb: '0F172A' } },
     border: borderThin,
-    alignment: { vertical: "center", horizontal: "center" }
+    alignment: { vertical: 'center', horizontal: 'center', wrapText: true }
   };
   const estiloVerdeEncabezado = {
     ...estiloBase,
-    font: { bold: true, color: { rgb: "FFFFFF" }, sz: 9 },
-    fill: { fgColor: { rgb: "00A859" } }
+    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 9 },
+    fill: { fgColor: { rgb: '0F766E' } }
+  };
+  const estiloPromEncabezado = {
+    ...estiloBase,
+    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 8 },
+    fill: { fgColor: { rgb: '16A34A' } }
   };
   const estiloCompetenciaEncabezado = {
-    ...estiloVerdeEncabezado,
-    font: { bold: true, color: { rgb: "FFFFFF" }, sz: 6 },
-    alignment: { vertical: "center", horizontal: "center", wrapText: true }
+    ...estiloBase,
+    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 7 },
+    fill: { fgColor: { rgb: '334155' } },
+    alignment: { vertical: 'center', horizontal: 'center', wrapText: true }
   };
   const estiloNaranjaLogro = {
     ...estiloBase,
-    font: { bold: true, sz: 8 },
-    fill: { fgColor: { rgb: "F4A300" } }
+    font: { bold: true, sz: 8, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'F4A300' } }
   };
   const estiloTotalGris = {
     ...estiloBase,
-    font: { bold: true, sz: 8 },
-    fill: { fgColor: { rgb: "D1D5DB" } }
-  };
-
-  const coloresCalificaciones = {
-    "AD": "00A859",
-    "A": "0000FF",
-    "B": "000000",
-    "C": "FF0000"
+    font: { bold: true, sz: 8, color: { rgb: '0F172A' } },
+    fill: { fgColor: { rgb: 'D1D5DB' } }
   };
 
   const obtenerDatosAlumno = (nombreRaw) => {
@@ -394,51 +454,61 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   };
 
   // 3. CÁLCULO DE ESTADÍSTICAS (SOLO SOBRE alumnosValidos)
+  const parsearNota20Estad = (val) => {
+    if (val === null || val === undefined || val === '' || val === '-') return null;
+    const num = Number(String(val).replace(',', '.').trim());
+    if (Number.isNaN(num) || num < 0 || num > 20) return null;
+    return Math.round(num * 10) / 10;
+  };
+
   const nFinales = alumnosValidos.map((nombreRaw) => {
     const { dniAlumno } = obtenerDatosAlumno(nombreRaw);
-    return calcularLogroBimestral(dniAlumno);
+    return parsearNota20Estad(calcularLogroBimestral(dniAlumno));
   });
 
-  const totalRegistros = alumnosValidos.length;
+  const evaluadosFinales = nFinales.filter((n) => n !== null);
+  const totalRegistros = evaluadosFinales.length;
+
   const stats = {
-    AD: nFinales.filter(n => n === 'AD').length,
-    A: nFinales.filter(n => n === 'A').length,
-    B: nFinales.filter(n => n === 'B').length,
-    C: nFinales.filter(n => n === 'C').length
+    R18_20: evaluadosFinales.filter((n) => n >= 18).length,
+    R14_17: evaluadosFinales.filter((n) => n >= 14 && n <= 17).length,
+    R11_13: evaluadosFinales.filter((n) => n >= 11 && n <= 13).length,
+    R0_10: evaluadosFinales.filter((n) => n <= 10).length
   };
 
   const calcularPorcentajesExactos = () => {
-    if (totalRegistros === 0) return { AD: 0, A: 0, B: 0, C: 0 };
+    const claves = ['R18_20', 'R14_17', 'R11_13', 'R0_10'];
+    if (totalRegistros === 0) {
+      return { R18_20: 0, R14_17: 0, R11_13: 0, R0_10: 0 };
+    }
 
-    const notasClaves = ['AD', 'A', 'B', 'C'];
     let sumaRedondeada = 0;
 
-    const datos = notasClaves.map(n => {
-      const real = ((stats[n] || 0) / totalRegistros) * 100;
+    const datos = claves.map((k) => {
+      const real = ((stats[k] || 0) / totalRegistros) * 100;
       const redondeado = Math.round(real);
       sumaRedondeada += redondeado;
-      return { n, real, redondeado, diferencia: real - redondeado };
+      return { k, real, redondeado, diferencia: real - redondeado };
     });
 
     const diferenciaTotal = 100 - sumaRedondeada;
 
     if (diferenciaTotal !== 0) {
-      datos.sort((a, b) => diferenciaTotal > 0
-        ? b.diferencia - a.diferencia
-        : a.diferencia - b.diferencia
+      datos.sort((a, b) =>
+        diferenciaTotal > 0 ? b.diferencia - a.diferencia : a.diferencia - b.diferencia
       );
       datos[0].redondeado += diferenciaTotal;
     }
 
-    return datos.reduce((acc, curr) => ({ ...acc, [curr.n]: curr.redondeado }), {});
+    return datos.reduce((acc, curr) => ({ ...acc, [curr.k]: curr.redondeado }), {});
   };
 
   const porcentajesFinales = calcularPorcentajesExactos();
   const nivelesResumen = [
-    { l: "DESTACADO", n: "AD", c: "32CD32", f: "000000" },
-    { l: "LOGRADO",   n: "A",  c: "0000FF", f: "FFFFFF" },
-    { l: "EN PROCESO", n: "B",  c: "FFFF00", f: "000000" },
-    { l: "EN INICIO",  n: "C",  c: "FF0000", f: "FFFFFF" }
+    { l: 'DESTACADO', n: '18 - 20', clave: 'R18_20', c: '07B81F', f: 'FFFFFF' },
+    { l: 'ESPERADO', n: '14 - 17', clave: 'R14_17', c: '2563EB', f: 'FFFFFF' },
+    { l: 'PROCESO', n: '11 - 13', clave: 'R11_13', c: 'FACC15', f: '0F172A' },
+    { l: 'INICIO', n: '0 - 10', clave: 'R0_10', c: 'E60C0C', f: 'FFFFFF' }
   ];
 
   const rows = [];
@@ -446,16 +516,18 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   // --- ENCABEZADOS DINÁMICOS ---
   const textoBimestre = obtenerTextoBimestre(bimestreSeleccionado);
   const filaTitulo = filaVaciaUniforme();
-  filaTitulo[0] = { v: `REGISTRO AUXILIAR 2026 - ${textoBimestre}`, s: estiloTituloPrincipal };
+  filaTitulo[0] = { v: `REGISTRO AUXILIAR ${anioExport} - ${textoBimestre}`, s: estiloTituloPrincipal };
   rows.push(filaTitulo);
 
   const filaInfo = filaVaciaUniforme();
   filaInfo[0] = { v: `ÁREA: ${String(area || '').toUpperCase()}`, s: { font: { bold: true, sz: 8 } } };
   filaInfo[colGradoStart] = { v: `GRADO: ${grado || ''}`, s: { font: { bold: true, sz: 8 } } };
 
-  const docenteReal = (typeof nombreDocenteAsignado !== 'undefined' && nombreDocenteAsignado
-    ? nombreDocenteAsignado
-    : (perfilUsuario?.nombre_completo || "SIN ASIGNAR")).toUpperCase();
+  const docenteReal = (
+    typeof nombreDocenteAsignado !== 'undefined' && nombreDocenteAsignado
+      ? nombreDocenteAsignado
+      : perfilUsuario?.nombre_completo || 'SIN ASIGNAR'
+  ).toUpperCase();
   filaInfo[colDocenteStart] = { v: `DOCENTE: ${docenteReal}`, s: { font: { bold: true, sz: 8 } } };
   rows.push(filaInfo);
 
@@ -463,160 +535,190 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   rows.push(filaVaciaUniforme());
 
   const h1 = [
-    { v: "N°", s: estiloVerdeEncabezado },
-    { v: "SEXO", s: estiloVerdeEncabezado },
-    { v: "APELLIDOS Y NOMBRES", s: estiloVerdeEncabezado }
+    { v: 'N°', s: estiloVerdeEncabezado },
+    { v: 'SEXO', s: { ...estiloVerdeEncabezado, fill: { fgColor: { rgb: 'BE185D' } } } },
+    { v: 'APELLIDOS Y NOMBRES', s: { ...estiloVerdeEncabezado, fill: { fgColor: { rgb: '334155' } } } }
   ];
 
-  competencias.forEach(c => {
+  competencias.forEach((c) => {
     h1.push(
-      { v: String(c || "").toUpperCase(), s: estiloCompetenciaEncabezado },
-      { v: "", s: estiloCompetenciaEncabezado },
-      { v: "", s: estiloCompetenciaEncabezado },
-      { v: "", s: estiloCompetenciaEncabezado },
-      { v: "", s: estiloCompetenciaEncabezado }
+      { v: String(c || '').toUpperCase(), s: estiloCompetenciaEncabezado },
+      { v: '', s: estiloCompetenciaEncabezado },
+      { v: '', s: estiloCompetenciaEncabezado },
+      { v: '', s: estiloCompetenciaEncabezado },
+      { v: '', s: estiloCompetenciaEncabezado }
     );
   });
   h1.push(
-    { v: "LOGRO", s: estiloNaranjaLogro },
-    { v: "", s: {} },
-    { v: "RESUMEN ESTADÍSTICO", s: estiloVerdeEncabezado },
-    { v: "", s: estiloVerdeEncabezado },
-    { v: "", s: estiloVerdeEncabezado },
-    { v: "", s: estiloVerdeEncabezado }
+    { v: 'LOGRO', s: estiloNaranjaLogro },
+    { v: '', s: {} },
+    { v: 'RESUMEN ESTADÍSTICO', s: estiloVerdeEncabezado },
+    { v: '', s: estiloVerdeEncabezado },
+    { v: '', s: estiloVerdeEncabezado },
+    { v: '', s: estiloVerdeEncabezado }
   );
   rows.push(h1);
 
   const h2 = [
-    { v: "", s: estiloVerdeEncabezado },
-    { v: "", s: estiloVerdeEncabezado },
-    { v: "", s: estiloVerdeEncabezado }
+    { v: '', s: estiloVerdeEncabezado },
+    { v: '', s: { ...estiloVerdeEncabezado, fill: { fgColor: { rgb: 'BE185D' } } } },
+    { v: '', s: { ...estiloVerdeEncabezado, fill: { fgColor: { rgb: '334155' } } } }
   ];
   competencias.forEach(() => {
-    ["D1", "D2", "D3", "D4", "PROM"].forEach(t => h2.push({ v: t, s: estiloVerdeEncabezado }));
+    ['D1', 'D2', 'D3', 'D4', 'PROM'].forEach((t) =>
+      h2.push({ v: t, s: t === 'PROM' ? estiloPromEncabezado : estiloVerdeEncabezado })
+    );
   });
   h2.push(
-    { v: "", s: estiloNaranjaLogro },
-    { v: "", s: {} },
-    { v: "NIVELES", s: estiloVerdeEncabezado },
-    { v: "NOTAS", s: estiloVerdeEncabezado },
-    { v: "CANT.", s: estiloVerdeEncabezado },
-    { v: "%", s: estiloVerdeEncabezado }
+    { v: '', s: estiloNaranjaLogro },
+    { v: '', s: {} },
+    { v: 'NIVELES', s: estiloVerdeEncabezado },
+    { v: 'NOTAS', s: estiloVerdeEncabezado },
+    { v: 'CANT.', s: estiloVerdeEncabezado },
+    { v: '%', s: estiloVerdeEncabezado }
   );
   rows.push(h2);
 
   // --- CUERPO ---
   alumnosValidos.forEach((nombreRaw, idx) => {
     const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
-    const valSexo = String(generos[nombreFull] || "-").toUpperCase();
-    const colorSexo = valSexo === 'M' ? "FF00FF" : (valSexo === 'H' ? "0000FF" : "000000");
+    const valSexo = String(generos[nombreFull] || '-').toUpperCase();
+    const colorSexo = valSexo === 'M' ? 'FF00FF' : valSexo === 'H' ? '0000FF' : '000000';
 
     const row = [
-      { v: idx + 1, s: estiloBase },
+      { v: idx + 1, s: { ...estiloBase, fill: { fgColor: { rgb: 'ECFDF5' } }, font: { sz: 8, bold: true, color: { rgb: '065F46' } } } },
       { v: valSexo, s: { ...estiloBase, font: { sz: 8, bold: true, color: { rgb: colorSexo } } } },
-      { v: nombreFull, s: { ...estiloBase, alignment: { horizontal: "left" } } }
+      { v: nombreFull, s: { ...estiloBase, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } } }
     ];
 
     competencias.forEach((_, cIdx) => {
-      [1, 2, 3, 4].forEach(d => {
-        const val = notas[`${dniAlumno}-${cIdx}-${d}`] || "-";
-        const colorNota = coloresCalificaciones[val] || "000000";
+      [1, 2, 3, 4].forEach((d) => {
+        const raw = notas[`${dniAlumno}-${cIdx}-${d}`];
+        const notaEntera = parsearNota20(raw);
+        const val = notaEntera === null ? '-' : notaEntera;
+        const colorNota = notaEntera === null ? '64748B' : normalizarRgb(getColorNota20(notaEntera), '0F172A');
         row.push({ v: val, s: { ...estiloBase, font: { sz: 8, color: { rgb: colorNota } } } });
       });
+
       const p = calcularPromedio(dniAlumno, cIdx);
-      const colorP = coloresCalificaciones[p] || "000000";
+      const tieneProm = p !== null && p !== undefined && String(p).trim() !== '-';
+      const colorP = tieneProm ? normalizarRgb(getColorNota20(p), '065F46') : '64748B';
       row.push({
-        v: p,
-        s: { ...estiloBase, fill: { fgColor: { rgb: "DCFCE7" } }, font: { sz: 8, bold: true, color: { rgb: colorP } } }
+        v: tieneProm ? p : '-',
+        s: {
+          ...estiloBase,
+          fill: { fgColor: { rgb: tieneProm ? 'DCFCE7' : 'F0FDF4' } },
+          font: { sz: 8, bold: tieneProm, color: { rgb: colorP } }
+        }
       });
     });
 
     const lf = nFinales[idx];
-    const colorLf = coloresCalificaciones[lf] || "000000";
+    const tieneLf = lf !== null && lf !== undefined;
+    const colorLf = tieneLf ? normalizarRgb(getColorNota20(lf), '0F172A') : '64748B';
     row.push({
-      v: lf,
-      s: { ...estiloBase, fill: { fgColor: { rgb: "FEF08A" } }, font: { sz: 8, bold: true, color: { rgb: colorLf } } }
+      v: tieneLf ? lf : '-',
+      s: {
+        ...estiloBase,
+        fill: { fgColor: { rgb: tieneLf ? 'FEF08A' : 'FEF9C3' } },
+        font: { sz: 8, bold: tieneLf, color: { rgb: colorLf } }
+      }
     });
-    row.push({ v: "", s: {} });
+    row.push({ v: '', s: {} });
 
-    if (idx < 4) {
+    if (idx < nivelesResumen.length) {
       const item = nivelesResumen[idx];
-      const cant = stats[item.n] || 0;
-      const porc = porcentajesFinales[item.n];
-      const colorLetraNota = coloresCalificaciones[item.n] || "000000";
+      const cant = stats[item.clave] || 0;
+      const porc = porcentajesFinales[item.clave] ?? 0;
 
       row.push(
         {
           v: item.l,
           s: {
             ...estiloBase,
-            fill: { fgColor: { rgb: item.c } },
-            font: { bold: true, sz: 8, color: { rgb: item.f } },
-            alignment: { horizontal: "left" }
+            fill: { fgColor: { rgb: normalizarRgb(item.c) } },
+            font: { bold: true, sz: 8, color: { rgb: normalizarRgb(item.f) } },
+            alignment: { horizontal: 'left', vertical: 'center' }
           }
         },
-        { v: item.n, s: { ...estiloBase, font: { bold: true, sz: 7, color: { rgb: colorLetraNota } } } },
+        {
+          v: item.n,
+          s: {
+            ...estiloBase,
+            fill: { fgColor: { rgb: normalizarRgb(item.c) } },
+            font: { bold: true, sz: 7, color: { rgb: normalizarRgb(item.f) } }
+          }
+        },
         { v: cant, s: estiloBase },
         { v: `${porc}%`, s: estiloBase }
       );
-    } else if (idx === 4) {
+    } else if (idx === nivelesResumen.length) {
       row.push(
-        { v: "TOTAL", s: estiloTotalGris },
-        { v: "", s: estiloTotalGris },
+        { v: 'TOTAL', s: estiloTotalGris },
+        { v: '', s: estiloTotalGris },
         { v: totalRegistros, s: estiloTotalGris },
-        { v: "100%", s: estiloTotalGris }
+        { v: '100%', s: estiloTotalGris }
       );
     } else {
       row.push(
-        { v: "", s: {} },
-        { v: "", s: {} },
-        { v: "", s: {} },
-        { v: "", s: {} }
+        { v: '', s: {} },
+        { v: '', s: {} },
+        { v: '', s: {} },
+        { v: '', s: {} }
       );
     }
-
     rows.push(row);
   });
 
   // --- HOJA SIAGIE ---
   const filasSiagie = [];
-  const filaCabSiagie = ["N° ORDEN", "SEXO", "APELLIDOS Y NOMBRES"];
+  const filaCabSiagie = ['N° ORDEN', 'SEXO', 'APELLIDOS Y NOMBRES'];
   competencias.forEach((_, idxComp) => {
-    const codigo = String(idxComp + 1).padStart(2, "0");
-    filaCabSiagie.push(codigo, "");
+    const codigo = String(idxComp + 1).padStart(2, '0');
+    filaCabSiagie.push(codigo, '');
   });
   filasSiagie.push(filaCabSiagie);
 
-  const filaSubSiagie = ["", "", ""];
+  const filaSubSiagie = ['', '', ''];
   competencias.forEach(() => {
-    filaSubSiagie.push("NL", "Conclusión descriptiva de la competencia");
+    filaSubSiagie.push('NL', 'CONCLUSIÓN DESCRIPITIVA DE LA COMPETENCIA');
   });
   filasSiagie.push(filaSubSiagie);
 
-  const indicesResumen = {};
-    const filasResumenDef = [
-      { key: "totalEstudiantes", label: "Total de estudiantes" },
-      { key: "totalEvaluados", label: "Total de evaluados" },
-      { key: "noEvaluados", label: "No evaluados" },
-      { key: "trasladados", label: "Trasladados" }
-    ];
+  const calcularAltoFilaSiagie = (filaArr, anchosCols) => {
+    let maxLineas = 1;
+    filaArr.forEach((val, cIdx) => {
+      const texto = String(val ?? '');
+      if (!texto) return;
+      const ancho = Math.max(8, (anchosCols[cIdx] || 12) - 3);
+      const lineas = texto
+        .split('\n')
+        .reduce((acc, parte) => acc + Math.max(1, Math.ceil(parte.length / ancho)), 0);
+      if (lineas > maxLineas) maxLineas = lineas;
+    });
+    return Math.max(26, maxLineas * 13 + 8);
+  };
 
   alumnosValidos.forEach((nombreRaw, idxAlumno) => {
     const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
-    const valSexo = String(generos[nombreFull] || "-").toUpperCase();
+    const valSexo = String(generos[nombreFull] || '-').toUpperCase();
     const filaAlumnoSiagie = [idxAlumno + 1, valSexo, nombreFull];
 
     competencias.forEach((_, cIdx) => {
       const promedioRaw = calcularPromedio(dniAlumno, cIdx);
-      const nl = promedioRaw && String(promedioRaw).trim() !== "-"
-        ? String(promedioRaw).trim().toUpperCase()
-        : "";
+      const nl =
+        promedioRaw !== null &&
+        promedioRaw !== undefined &&
+        String(promedioRaw).trim() !== '-'
+          ? String(promedioRaw).trim().toUpperCase()
+          : '';
 
       const claveEditada = `${dniAlumno}-${cIdx}-${bimestreSeleccionado}`;
-      const textoEditado = typeof conclusionesEditadas !== "undefined"
-        ? conclusionesEditadas?.[claveEditada] || ""
-        : "";
-      const conclusion = nl ? resolverConclusionSiagie(nl, textoEditado) : "";
+      const textoEditado =
+        typeof conclusionesEditadas !== 'undefined'
+          ? conclusionesEditadas?.[claveEditada] || ''
+          : '';
+      const conclusion = nl !== '' ? resolverConclusionSiagie(nl, textoEditado) : '';
 
       filaAlumnoSiagie.push(nl, conclusion);
     });
@@ -627,52 +729,59 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   const wsSiagie = XLSX.utils.aoa_to_sheet(filasSiagie);
 
   const estiloSiagieCab = {
-    font: { bold: true, sz: 9, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "00A859" } },
+    font: { bold: true, sz: 9, color: { rgb: 'FFFFFF' } },
+    fill: { fgColor: { rgb: '0F766E' } },
     border: borderThin,
-    alignment: { horizontal: "center", vertical: "center", wrapText: true }
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
   };
 
   const estiloSiagieSub = {
-    font: { bold: true, sz: 8, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "047857" } },
+    font: { bold: true, sz: 8, color: { rgb: 'FFFFFF' } },
+    fill: { fgColor: { rgb: '16A34A' } },
     border: borderThin,
-    alignment: { horizontal: "center", vertical: "center", wrapText: true }
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
   };
 
   const estiloSiagieCentro = {
-    font: { sz: 8 },
+    font: { sz: 8, color: { rgb: '0F172A' } },
     border: borderThin,
-    alignment: { horizontal: "center", vertical: "center" }
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
   };
 
   const estiloSiagieOrdenCab = {
     ...estiloSiagieCab,
-    fill: { fgColor: { rgb: "059669" } }
+    fill: { fgColor: { rgb: '059669' } }
   };
 
   const estiloSiagieOrdenDato = {
     ...estiloSiagieCentro,
-    fill: { fgColor: { rgb: "E6F4EA" } },
-    font: { sz: 8, bold: true, color: { rgb: "065F46" } }
+    fill: { fgColor: { rgb: 'ECFDF5' } },
+    font: { sz: 8, bold: true, color: { rgb: '065F46' } }
   };
 
   const estiloSiagieNombre = {
-    font: { sz: 8, bold: true },
+    font: { sz: 8, bold: true, color: { rgb: '0F172A' } },
     border: borderThin,
-    alignment: { horizontal: "left", vertical: "center" }
+    alignment: { horizontal: 'left', vertical: 'center', wrapText: true }
   };
 
   const estiloSiagieConclusion = {
-    font: { sz: 9 },
+    font: { sz: 8.5, color: { rgb: '0F172A' } },
     border: borderThin,
-    alignment: { horizontal: "left", vertical: "center", wrapText: true }
+    alignment: { horizontal: 'left', vertical: 'center', wrapText: true }
   };
+
+  const anchosSiagie = [
+    7,
+    7,
+    37,
+    ...competencias.flatMap(() => [7, competencias.length > 2 ? 44 : 56])
+  ];
 
   for (let r = 0; r < filasSiagie.length; r++) {
     for (let c = 0; c < filasSiagie[r].length; c++) {
       const ref = XLSX.utils.encode_cell({ r, c });
-      if (!wsSiagie[ref]) wsSiagie[ref] = { t: "s", v: "" };
+      if (!wsSiagie[ref]) wsSiagie[ref] = { t: 's', v: '' };
 
       if (r === 0) {
         wsSiagie[ref].s = c === 0 ? estiloSiagieOrdenCab : estiloSiagieCab;
@@ -681,20 +790,22 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
       } else if (c === 0) {
         wsSiagie[ref].s = estiloSiagieOrdenDato;
       } else if (c === 1) {
-        const valSexoCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
-        const colorSexo = valSexoCelda === "M" ? "FF00FF" : (valSexoCelda === "H" ? "0000FF" : "000000");
+        const valSexoCelda = String(wsSiagie[ref].v || '').trim().toUpperCase();
+        const colorSexo = valSexoCelda === 'M' ? 'FF00FF' : valSexoCelda === 'H' ? '0000FF' : '000000';
         wsSiagie[ref].s = {
           ...estiloSiagieCentro,
           font: { sz: 8, bold: true, color: { rgb: colorSexo } }
         };
       } else if (c === 2) {
         wsSiagie[ref].s = estiloSiagieNombre;
-      } else if (c % 2 === 1) {
-        const notaCelda = String(wsSiagie[ref].v || "").trim().toUpperCase();
-        const colorNota = coloresCalificaciones[notaCelda] || "000000";
+      } else if (c >= 3 && (c - 3) % 2 === 0) {
+        const notaRaw = wsSiagie[ref].v;
+        const notaCelda = notaRaw === 0 ? '0' : String(notaRaw ?? '').trim().toUpperCase();
+        const colorNota = notaCelda ? normalizarRgb(getColorNota20(notaCelda), '0F172A') : '64748B';
         wsSiagie[ref].s = {
           ...estiloSiagieCentro,
-          font: { sz: 8, bold: true, color: { rgb: colorNota } }
+          fill: { fgColor: { rgb: notaCelda ? 'DCFCE7' : 'F8FAFC' } },
+          font: { sz: 8, bold: Boolean(notaCelda), color: { rgb: colorNota } }
         };
       } else {
         wsSiagie[ref].s = estiloSiagieConclusion;
@@ -702,38 +813,36 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     }
   }
 
-  wsSiagie["!merges"] = [
+  wsSiagie['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
     { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
     { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } }
   ];
   competencias.forEach((_, idxComp) => {
     const colInicio = 3 + idxComp * 2;
-    wsSiagie["!merges"].push({
+    wsSiagie['!merges'].push({
       s: { r: 0, c: colInicio },
       e: { r: 0, c: colInicio + 1 }
     });
   });
 
-  wsSiagie["!cols"] = [
-    { wch: 7 },
-    { wch: 7 },
-    { wch: 37 },
-    ...competencias.flatMap(() => [{ wch: 6 }, { wch: 56 }])
-  ];
+  wsSiagie['!cols'] = anchosSiagie.map((wch) => ({ wch }));
 
-  wsSiagie["!rows"] = Array.from({ length: filasSiagie.length }, (_, rIdx) => {
+  wsSiagie['!rows'] = filasSiagie.map((filaArr, rIdx) => {
     if (rIdx === 0) return { hpt: 24 };
-    if (rIdx === 1) return { hpt: 26 };
-    return { hpt: 26 };
+    if (rIdx === 1) return { hpt: 28 };
+    return { hpt: calcularAltoFilaSiagie(filaArr, anchosSiagie) };
   });
+
+  wsSiagie['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+  wsSiagie['!sheetViews'] = [{ showGridLines: true }];
 
   const ws = XLSX.utils.aoa_to_sheet(rows);
 
   // 4. MERGES ESTRATÉGICOS HOJA REGISTRO
   ws['!merges'] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: colLogroIdx + 5 } },
-    { s: { r: 1, c: 0 }, e: { r: 1, c: Math.min(4, colGradoStart - 1) } },
+    { s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: Math.max(0, colGradoStart - 1) } },
     { s: { r: 1, c: colGradoStart }, e: { r: 1, c: colGradoEnd } },
     { s: { r: 1, c: colDocenteStart }, e: { r: 1, c: colDocenteEnd } },
     { s: { r: 3, c: 0 }, e: { r: 4, c: 0 } },
@@ -753,19 +862,25 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     { wch: 4 },
     { wch: 4 },
     { wch: 32 },
-    ...Array(competencias.length * 5).fill({ wch: 4 }),
+    ...Array(competencias.length * 5).fill({ wch: 4.5 }),
     { wch: 6 },
     { wch: 2 },
     { wch: 15 },
-    { wch: 5 },
-    { wch: 5 },
-    { wch: 5 }
+    { wch: 6 },
+    { wch: 6 },
+    { wch: 6 }
   ];
 
-  ws['!rows'] = Array.from({ length: rows.length }, (_, rIdx) => {
+  ws['!rows'] = rows.map((filaArr, rIdx) => {
     if (rIdx === 0) return { hpt: 30 };
+    if (rIdx === 1) return { hpt: 20 };
     if (rIdx === 3) return { hpt: 38 };
     if (rIdx === 4) return { hpt: 22 };
+    if (rIdx >= 5) {
+      const nombreLen = String(filaArr?.[2]?.v || '').length;
+      const lineas = Math.max(1, Math.ceil(nombreLen / 30));
+      return { hpt: Math.max(18, lineas * 13 + 4) };
+    }
     return {};
   });
 
@@ -776,6 +891,9 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
       e: { r: filaResumenTotal, c: colLogroIdx + 3 }
     });
   }
+
+  ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+  ws['!sheetViews'] = [{ showGridLines: true }];
 
   // 5. CONSOLIDADO ESTADÍSTICO DINÁMICO DESDE SUPABASE
   const normalizarTexto = (txt) =>
@@ -830,52 +948,46 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   const formatearNombreCompetencia = (rawComp, idx) => {
     const base = String(rawComp || `Competencia ${idx + 1}`).trim();
     if (!base) return `Competencia ${idx + 1}`;
-    const esTodoMayus = base === base.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(base);
-    const normalizado = esTodoMayus ? base.toLowerCase() : base;
-    return normalizado.charAt(0).toUpperCase() + normalizado.slice(1);
+    const esTodoMayus = base === base.toLocaleUpperCase('es') && /[A-ZÁÉÍÓÚÑ]/i.test(base);
+    const normalizado = esTodoMayus ? base.toLocaleLowerCase('es') : base;
+    return normalizado.charAt(0).toLocaleUpperCase('es') + normalizado.slice(1);
   };
 
   const construirTextoCualitativo = ({
     secKey,
     tituloBim,
     totalEvalComp,
-    nAD,
-    nA,
-    nB,
-    nC,
-    pAD,
-    pA,
-    pB,
-    pC
+    nAprobados = 0,
+    nDesaprobados = 0,
+    pAprobados = 0,
+    pDesaprobados = 0
   }) => {
     if (totalEvalComp === 0) {
       return `No se registran calificaciones consolidadas en ${tituloBim} para esta competencia en ${secKey}.`;
     }
 
     const partes = [];
-    if (nAD > 0) partes.push(`${pAD} % de los estudiantes alcanza el logro destacado`);
-    if (nA > 0) partes.push(`${pA} % el logro esperado`);
-    if (nB > 0) partes.push(`${pB} % se encuentra en proceso`);
-    if (nC > 0) partes.push(`${pC} % se encuentra en inicio`);
+    if (nAprobados > 0) partes.push(`${pAprobados}% se encuentra aprobado (11–20)`);
+    if (nDesaprobados > 0) partes.push(`${pDesaprobados}% se encuentra desaprobado (0–10)`);
 
-    let descripcion = "";
+    let descripcion = '';
     if (partes.length === 0) {
-      descripcion = `Los resultados en ${secKey} (${tituloBim}) no muestran niveles registrados.`;
+      descripcion = `Los resultados en ${secKey} (${tituloBim}) no muestran calificaciones registradas.`;
     } else if (partes.length === 1) {
       descripcion = `Los resultados muestran que el ${partes[0]}.`;
     } else {
       const ultimo = partes.pop();
-      descripcion = `Los resultados muestran que el ${partes.join(", ")} y el ${ultimo}.`;
+      descripcion = `Los resultados muestran que el ${partes.join(', ')} y el ${ultimo}.`;
     }
 
-    if (nC > 0) {
-      return `${descripcion} Por lo que se requiere fortalecer las estrategias pedagógicas para reducir este último porcentaje.`;
+    if (nDesaprobados > 0) {
+      return `${descripcion} Se requiere fortalecer las estrategias pedagógicas para reducir el porcentaje en el rango 0–10.`;
     }
     return `${descripcion} Se evidencia un avance favorable en los aprendizajes previstos para ${secKey} (${tituloBim}).`;
   };
 
   const extraerNotaCompetenciaFila = (filaCalif, cIdx) => {
-    if (!filaCalif || typeof filaCalif !== 'object') return '';
+    if (!filaCalif || typeof filaCalif !== 'object') return null;
     const numCompC = cIdx + 1;
 
     const candidatos = [
@@ -884,7 +996,6 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
       filaCalif[`comp_${numCompC}_prom`],
       filaCalif[`nota_c${numCompC}`],
       filaCalif[`c${numCompC}_prom`],
-      // Si el área tiene 1 sola competencia, también acepta logro_bimestral
       competencias.length === 1 ? filaCalif.logro_bimestral : undefined,
       filaCalif[`c${numCompC}_d4`],
       filaCalif[`c${numCompC}_d3`],
@@ -894,55 +1005,59 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
 
     for (const val of candidatos) {
       if (val !== undefined && val !== null) {
-        const nl = String(val).trim().toUpperCase();
-        if (['AD', 'A', 'B', 'C'].includes(nl)) return nl;
+        const str = String(val).replace(',', '.').trim();
+        if (str === '' || str === '-') continue;
+
+        const num = Number(str);
+        if (!Number.isNaN(num) && num >= 0 && num <= 20) {
+          return Math.round(num * 10) / 10;
+        }
       }
     }
-    return '';
+    return null;
   };
 
   const consultarDatosConsolidadoSupabase = async (bimSel) => {
-    if (typeof supabase === "undefined" || !supabase) return null;
+    if (typeof supabase === 'undefined' || !supabase) return null;
     try {
       const idDocenteActual =
         perfilUsuario?.id ||
         perfilUsuario?.id_usuario ||
-        (typeof usuarioActual !== "undefined" ? usuarioActual?.id : null) ||
+        (typeof usuarioActual !== 'undefined' ? usuarioActual?.id : null) ||
         null;
 
       let qAsignaciones = supabase
-        .from("docente_asignaciones")
-        .select("id_usuario, area, grado, seccion");
+        .from('docente_asignaciones')
+        .select('id_usuario, area, grado, seccion');
 
       if (idDocenteActual) {
-        qAsignaciones = qAsignaciones.eq("id_usuario", idDocenteActual);
+        qAsignaciones = qAsignaciones.eq('id_usuario', idDocenteActual);
       }
       if (area) {
-        qAsignaciones = qAsignaciones.ilike("area", String(area).trim());
+        qAsignaciones = qAsignaciones.ilike('area', String(area).trim());
       }
 
       const { data: asignacionesData, error: errAsig } = await qAsignaciones;
-      if (errAsig) console.warn("Error en docente_asignaciones:", errAsig);
+      if (errAsig) console.warn('Error en docente_asignaciones:', errAsig);
 
-      const anioActual = typeof anioLectivo !== "undefined" ? anioLectivo : 2026;
       const { data: matriculasData, error: errMat } = await supabase
-        .from("matriculas")
-        .select("id_usuario, grado, seccion, anio_lectivo, dni_estudiante, apellido_paterno, apellido_materno, nombres, estado_estudiante")
-        .eq("anio_lectivo", anioActual);
+        .from('matriculas')
+        .select('id_usuario, grado, seccion, anio_lectivo, dni_estudiante, apellido_paterno, apellido_materno, nombres, estado_estudiante')
+        .eq('anio_lectivo', anioExport);
 
-      if (errMat) console.warn("Error en matriculas:", errMat);
+      if (errMat) console.warn('Error en matriculas:', errMat);
 
       let qCalif = supabase
-        .from("calificaciones")
-        .select("*")
-        .eq("bimestre", Number(bimSel) || bimSel);
+        .from('calificaciones')
+        .select('*')
+        .eq('bimestre', Number(bimSel) || bimSel);
 
       if (area) {
-        qCalif = qCalif.ilike("area", String(area).trim());
+        qCalif = qCalif.ilike('area', String(area).trim());
       }
 
       const { data: califData, error: errCal } = await qCalif;
-      if (errCal) console.warn("Error en calificaciones:", errCal);
+      if (errCal) console.warn('Error en calificaciones:', errCal);
 
       return {
         asignaciones: Array.isArray(asignacionesData) ? asignacionesData : [],
@@ -950,15 +1065,15 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
         calificaciones: Array.isArray(califData) ? califData : []
       };
     } catch (err) {
-      console.error("Error consultando Supabase para CONSOLIDADO:", err);
+      console.error('Error consultando Supabase para CONSOLIDADO:', err);
       return null;
     }
   };
 
   const construirHojaConsolidado = async () => {
-    const tituloBim = String(textoBimestre || bimestreSeleccionado || "").toUpperCase();
-    const gradoSafe = typeof grado !== "undefined" ? grado : "";
-    const seccionSafe = typeof seccion !== "undefined" ? seccion : "";
+    const tituloBim = String(textoBimestre || bimestreSeleccionado || '').toUpperCase();
+    const gradoSafe = typeof grado !== 'undefined' ? grado : '';
+    const seccionSafe = typeof seccion !== 'undefined' ? seccion : '';
 
     const datosSupa = await consultarDatosConsolidadoSupabase(bimestreSeleccionado);
     const seccionesSet = new Set();
@@ -984,7 +1099,7 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
 
     const seccionesActivas = Array.from(seccionesSet).sort(ordenarSeccionesDinamico);
     if (seccionesActivas.length === 0) {
-      seccionesActivas.push("GENERAL");
+      seccionesActivas.push('GENERAL');
     }
 
     const porSeccion = {};
@@ -1028,28 +1143,28 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
 
         if (listaMat.length > 0) {
           listaMat.forEach((m) => {
-            const nombreFull = `${m.apellido_paterno || ""} ${m.apellido_materno || ""} ${m.nombres || ""}`
-              .replace(/\s+/g, " ")
+            const nombreFull = `${m.apellido_paterno || ''} ${m.apellido_materno || ''} ${m.nombres || ''}`
+              .replace(/\s+/g, ' ')
               .trim()
               .toUpperCase();
             const nomNorm = normalizarTexto(nombreFull);
-            const estadoEst = String(m.estado_estudiante || "Activo").toLowerCase().trim();
+            const estadoEst = String(m.estado_estudiante || 'Activo').toLowerCase().trim();
 
             grupo.totalEstudiantes += 1;
-            if (estadoEst.includes("traslad")) {
+            if (estadoEst.includes('traslad')) {
               grupo.trasladados += 1;
               return;
             }
 
             const filaCal = mapaCalifPorSecNombre[secKey]?.[nomNorm] || null;
             const notasComp = competencias.map((_, cIdx) => extraerNotaCompetenciaFila(filaCal, cIdx));
-            const tieneNota = notasComp.some((n) => Boolean(n));
+            const tieneNota = notasComp.some((n) => n !== null && n !== undefined);
 
             if (tieneNota) {
               grupo.totalEvaluados += 1;
               grupo.evaluadosDetalle.push({
                 nombreFull,
-                dniAlumno: String(m.dni_estudiante || ""),
+                dniAlumno: String(m.dni_estudiante || ''),
                 notasComp
               });
             } else {
@@ -1058,16 +1173,16 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
           });
         } else {
           califSec.forEach((filaCal) => {
-            const nombreFull = String(filaCal.nombre_estudiante || "").toUpperCase().trim();
+            const nombreFull = String(filaCal.nombre_estudiante || '').toUpperCase().trim();
             const notasComp = competencias.map((_, cIdx) => extraerNotaCompetenciaFila(filaCal, cIdx));
-            const tieneNota = notasComp.some((n) => Boolean(n));
+            const tieneNota = notasComp.some((n) => n !== null && n !== undefined);
 
             grupo.totalEstudiantes += 1;
             if (tieneNota) {
               grupo.totalEvaluados += 1;
               grupo.evaluadosDetalle.push({
                 nombreFull,
-                dniAlumno: "",
+                dniAlumno: '',
                 notasComp
               });
             } else {
@@ -1083,11 +1198,15 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
         const { nombreFull, dniAlumno } = obtenerDatosAlumno(nombreRaw);
         const notasComp = competencias.map((_, cIdx) => {
           const rawProm = calcularPromedio(dniAlumno, cIdx);
-          const nl = rawProm ? String(rawProm).trim().toUpperCase() : "";
-          return ["AD", "A", "B", "C"].includes(nl) ? nl : "";
+          if (rawProm === null || rawProm === undefined) return null;
+          const str = String(rawProm).replace(',', '.').trim();
+          if (str === '' || str === '-') return null;
+          const num = Number(str);
+          if (Number.isNaN(num) || num < 0 || num > 20) return null;
+          return Math.round(num * 10) / 10;
         });
         grupo.totalEstudiantes += 1;
-        if (notasComp.some((n) => Boolean(n))) {
+        if (notasComp.some((n) => n !== null && n !== undefined)) {
           grupo.totalEvaluados += 1;
           grupo.evaluadosDetalle.push({ nombreFull, dniAlumno, notasComp });
         } else {
@@ -1101,32 +1220,29 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     const rowsCons = [];
     const mergesCons = [];
     const estiloFilaCons = {};
-    const filaVaciaC = () => Array.from({ length: totalColsCons }, () => "");
+    const filaVaciaC = () => Array.from({ length: totalColsCons }, () => '');
 
-    const estInst = { font: { sz: 8, color: { rgb: "6B7280" } }, alignment: { horizontal: "left", vertical: "center" } };
-    const estTit = { font: { bold: true, underline: true, sz: 12, color: { rgb: "000000" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true } };
-    const estSub = { font: { bold: true, underline: true, sz: 11, color: { rgb: "000000" } }, alignment: { horizontal: "center", vertical: "center" } };
-    const estRom = { font: { bold: true, sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
-    const estDat = { font: { sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
-    const estResRojo = { font: { bold: true, sz: 10, color: { rgb: "DC2626" } }, alignment: { horizontal: "left", vertical: "center" } };
-    const estConc = { font: { sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "left", vertical: "center", wrapText: true } };
-    const estNumC = { font: { sz: 9, color: { rgb: "000000" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center" } };
-    const estPctC = { font: { sz: 9, color: { rgb: "2563EB" } }, border: borderThin, alignment: { horizontal: "center", vertical: "center" } };
-    const estSecTit = { font: { bold: true, sz: 10, color: { rgb: "000000" } }, alignment: { horizontal: "left", vertical: "center" } };
+    const estInst = { font: { sz: 8, color: { rgb: '6B7280' } }, alignment: { horizontal: 'left', vertical: 'center' } };
+    const estTit = { font: { bold: true, underline: true, sz: 12, color: { rgb: '000000' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } };
+    const estSub = { font: { bold: true, underline: true, sz: 11, color: { rgb: '000000' } }, alignment: { horizontal: 'center', vertical: 'center' } };
+    const estRom = { font: { bold: true, sz: 10, color: { rgb: '0F766E' } }, alignment: { horizontal: 'left', vertical: 'center' } };
+    const estDat = { font: { sz: 10, color: { rgb: '0F172A' } }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } };
+    const estResRojo = { font: { bold: true, sz: 10, color: { rgb: 'DC2626' } }, alignment: { horizontal: 'left', vertical: 'center' } };
+    const estSecTit = { font: { bold: true, sz: 10, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '16A34A' } }, alignment: { horizontal: 'left', vertical: 'center' } };
 
     const r0 = filaVaciaC();
-    r0[0] = "I.E. 2079 ANTONIO RAIMONDI";
+    r0[0] = 'I.E. 2079 ANTONIO RAIMONDI';
     rowsCons.push(r0);
     estiloFilaCons[rowsCons.length - 1] = estInst;
 
     const r1 = filaVaciaC();
-    r1[0] = "CONSOLIDADO DE LOS RESULTADOS DE LOS APRENDIZAJES POR ÁREA, GRADO Y SECCIÓN";
+    r1[0] = 'CONSOLIDADO DE LOS RESULTADOS DE LOS APRENDIZAJES POR ÁREA, GRADO Y SECCIÓN';
     rowsCons.push(r1);
     estiloFilaCons[rowsCons.length - 1] = estTit;
     mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
 
     const r2 = filaVaciaC();
-    r2[0] = `${tituloBim}-2026`;
+    r2[0] = `${tituloBim}-${anioExport}`;
     rowsCons.push(r2);
     estiloFilaCons[rowsCons.length - 1] = estSub;
     mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
@@ -1134,16 +1250,16 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     rowsCons.push(filaVaciaC());
 
     const rI = filaVaciaC();
-    rI[0] = "I. DATOS GENERALES:";
+    rI[0] = 'I. DATOS GENERALES:';
     rowsCons.push(rI);
     estiloFilaCons[rowsCons.length - 1] = estRom;
 
     const datosGen = [
-      ["1.1 Institución educativa", ":", "I.E. 2079 Antonio Raimondi"],
-      ["1.2. Nivel", ":", "Secundaria"],
-      ["1.3. Área", ":", String(area || "").trim()],
-      ["4. Docente", ":", String(docenteReal || "").trim()],
-      ["5. Grados y secciones", ":", generarTextoGradosYSecciones(seccionesActivas)]
+      ['1.1 Institución educativa', ':', 'I.E. 2079 Antonio Raimondi'],
+      ['1.2. Nivel', ':', 'Secundaria'],
+      ['1.3. Área', ':', String(area || '').trim()],
+      ['4. Docente', ':', String(docenteReal || '').trim()],
+      ['5. Grados y secciones', ':', generarTextoGradosYSecciones(seccionesActivas)]
     ];
 
     datosGen.forEach(([lbl, sep, val]) => {
@@ -1161,44 +1277,44 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     rowsCons.push(filaVaciaC());
 
     const rII = filaVaciaC();
-    rII[0] = "II. RESULTADOS CUANTITATIVOS Y CUALITATIVOS:";
+    rII[0] = 'II. RESULTADOS CUANTITATIVOS Y CUALITATIVOS:';
     rowsCons.push(rII);
     estiloFilaCons[rowsCons.length - 1] = estRom;
     mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
 
     const rResLbl = filaVaciaC();
-    rResLbl[0] = "RESUMEN";
+    rResLbl[0] = 'RESUMEN';
     rowsCons.push(rResLbl);
     estiloFilaCons[rowsCons.length - 1] = estResRojo;
 
     const filaGradoIdx = rowsCons.length;
     const rGrado = filaVaciaC();
-    rGrado[0] = "GRADO";
+    rGrado[0] = 'GRADO';
     seccionesActivas.forEach((secKey, idx) => {
       const cStart = 1 + idx * 2;
       rGrado[cStart] = secKey;
       mergesCons.push({ s: { r: filaGradoIdx, c: cStart }, e: { r: filaGradoIdx, c: cStart + 1 } });
     });
     rowsCons.push(rGrado);
-    estiloFilaCons[filaGradoIdx] = "RES_CAB";
+    estiloFilaCons[filaGradoIdx] = 'RES_CAB';
 
     const filaCantIdx = rowsCons.length;
     const rCant = filaVaciaC();
-    rCant[0] = "CANTIDAD";
+    rCant[0] = 'CANTIDAD';
     seccionesActivas.forEach((_, idx) => {
       const cStart = 1 + idx * 2;
-      rCant[cStart] = "N°";
-      rCant[cStart + 1] = "%";
+      rCant[cStart] = 'N°';
+      rCant[cStart + 1] = '%';
     });
     rowsCons.push(rCant);
-    estiloFilaCons[filaCantIdx] = "RES_CAB";
+    estiloFilaCons[filaCantIdx] = 'RES_CAB';
 
     const indicesResumen = {};
     const filasResumenDef = [
-      { key: "totalEstudiantes", label: "Total de estudiantes" },
-      { key: "totalEvaluados", label: "Total de evaluados" },
-      { key: "noEvaluados", label: "No evaluados" },
-      { key: "trasladados", label: "Trasladados" }
+      { key: 'totalEstudiantes', label: 'Total de estudiantes' },
+      { key: 'totalEvaluados', label: 'Total de evaluados' },
+      { key: 'noEvaluados', label: 'No evaluados' },
+      { key: 'trasladados', label: 'Trasladados' }
     ];
 
     filasResumenDef.forEach((def) => {
@@ -1213,113 +1329,124 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
         const g = porSeccion[secKey];
         const base = g?.totalEstudiantes || 0;
 
-        if (def.key === "noEvaluados") {
+        if (def.key === 'noEvaluados') {
           const valCalc = Math.max(
             0,
             (g?.totalEstudiantes || 0) - (g?.totalEvaluados || 0) - (g?.trasladados || 0)
           );
           const pctCalc = base > 0 ? Math.round((valCalc / base) * 100) : 0;
           r[cN] = valCalc;
-          r[cP] = pctCalc;
+          r[cP] = `${pctCalc}%`;
         } else {
           const valN = g?.[def.key] || 0;
           const valP = base > 0 ? Math.round((valN / base) * 100) : 0;
           r[cN] = valN;
-          r[cP] = valP;
+          r[cP] = `${valP}%`;
         }
       });
       rowsCons.push(r);
-      estiloFilaCons[rIdx] = "RES_DATO";
+      estiloFilaCons[rIdx] = 'RES_DATO';
     });
 
     rowsCons.push(filaVaciaC());
 
     const rDetSec = filaVaciaC();
-    rDetSec[0] = "III. DETALLADO POR COMPETENCIA";
+    rDetSec[0] = 'III. DETALLADO POR COMPETENCIA';
     rowsCons.push(rDetSec);
     estiloFilaCons[rowsCons.length - 1] = estRom;
 
-    const generarGraficoLogroPNG = (titulo, { AD = 0, A = 0, B = 0, C = 0 }) => {
-      if (typeof document === "undefined") return null;
-      const canvas = document.createElement("canvas");
-      canvas.width = 420;
-      canvas.height = 220;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
+    // Gráfico de barras/columnas + leyenda limpia (más nítido y legible que el pastel apretado)
+    const generarGraficoLogroPNG = (
+    titulo,
+    { destacado = 0, logrado = 0, proceso = 0, inicio = 0 } = {}
+   ) => {
+   if (typeof document === 'undefined') return null;
+   const canvas = document.createElement('canvas');
+   canvas.width = 520;
+   canvas.height = 240;
+   const ctx = canvas.getContext('2d');
+   if (!ctx) return null;
 
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = "#DC2626";
-      ctx.font = "bold 12px Arial";
-      ctx.textAlign = "center";
-      ctx.fillText(titulo || "NIVEL DEL LOGRO", canvas.width / 2, 20);
+  ctx.fillStyle = '#0F172A';
+  ctx.font = 'bold 13px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(titulo || 'REPRESENTACIÓN GRÁFICA DE LOS RESULTADOS', canvas.width / 2, 22);
 
-      const series = [
-        { label: "AD (Logro destacado)", val: AD, color: "#06b833", txt: "#FFFFFF" },
-        { label: "A (Logro esperado)", val: A, color: "#0000FF", txt: "#FFFFFF" },
-        { label: "B (En proceso)", val: B, color: "#FFFF00", txt: "#000000" },
-        { label: "C (En inicio)", val: C, color: "#fd0f07", txt: "#FFFFFF" }
-      ];
+  const series = [
+    { label: '18 - 20 (Logro destacado)', val: Math.max(0, Number(destacado) || 0), color: '#16A34A', txt: '#FFFFFF' },
+    { label: '14 - 17 (Logrado)',          val: Math.max(0, Number(logrado) || 0),   color: '#2563EB', txt: '#FFFFFF' },
+    { label: '11 - 13 (En proceso)',       val: Math.max(0, Number(proceso) || 0),   color: '#FACC15', txt: '#0F172A' },
+    { label: '0 - 10 (En inicio)',         val: Math.max(0, Number(inicio) || 0),    color: '#DC2626', txt: '#FFFFFF' }
+  ];
 
-      const total = series.reduce((acc, s) => acc + s.val, 0);
-      const cx = 125;
-      const cy = 126;
-      const radio = 68;
+  const total = series.reduce((acc, s) => acc + s.val, 0);
+  const cx = 135;
+  const cy = 132;
+  const radio = 78;
 
-      if (total > 0) {
-        let anguloInicio = -Math.PI / 2;
-        series.forEach((s) => {
-          if (s.val <= 0) return;
-          const slice = (s.val / total) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.arc(cx, cy, radio, anguloInicio, anguloInicio + slice);
-          ctx.closePath();
-          ctx.fillStyle = s.color;
-          ctx.fill();
-          ctx.strokeStyle = "#111827";
-          ctx.lineWidth = 1;
-          ctx.stroke();
+  if (total > 0) {
+    let anguloInicio = -Math.PI / 2;
+    series.forEach((s) => {
+      if (s.val <= 0) return;
+      const slice = (s.val / total) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radio, anguloInicio, anguloInicio + slice);
+      ctx.closePath();
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
-          const pct = Math.round((s.val / total) * 100);
-          if (pct >= 6) {
-            const mid = anguloInicio + slice / 2;
-            ctx.fillStyle = s.txt;
-            ctx.font = "bold 11px Arial";
-            ctx.fillText(
-              `${pct}%`,
-              cx + Math.cos(mid) * (radio * 0.65),
-              cy + Math.sin(mid) * (radio * 0.65) + 4
-            );
-          }
-          anguloInicio += slice;
-        });
-      } else {
-        ctx.beginPath();
-        ctx.arc(cx, cy, radio, 0, Math.PI * 2);
-        ctx.fillStyle = "#E5E7EB";
-        ctx.fill();
+      const pct = Math.round((s.val / total) * 100);
+      if (pct >= 5) {
+        const mid = anguloInicio + slice / 2;
+        ctx.fillStyle = s.txt;
+        ctx.font = 'bold 11px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `${pct}%`,
+          cx + Math.cos(mid) * (radio * 0.62),
+          cy + Math.sin(mid) * (radio * 0.62) + 4
+        );
       }
+      anguloInicio += slice;
+    });
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radio, 0, Math.PI * 2);
+    ctx.fillStyle = '#E5E7EB';
+    ctx.fill();
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.stroke();
+  }
 
-      ctx.textAlign = "left";
-      series.forEach((s, i) => {
-        const y = 76 + i * 28;
-        ctx.fillStyle = s.color;
-        ctx.fillRect(225, y - 10, 14, 14);
-        ctx.strokeStyle = "#111827";
-        ctx.strokeRect(225, y - 10, 14, 14);
-        ctx.fillStyle = "#111827";
-        ctx.font = "11px Arial";
-        const pct = total > 0 ? Math.round((s.val / total) * 100) : 0;
-        ctx.fillText(`${s.label}: ${s.val} (${pct}%)`, 246, y + 2);
-      });
+  // Leyenda lateral
+  ctx.textAlign = 'left';
+  series.forEach((s, i) => {
+    const y = 82 + i * 32;
+    ctx.fillStyle = s.color;
+    ctx.fillRect(248, y - 11, 16, 16);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(248, y - 11, 16, 16);
 
-      return canvas.toDataURL("image/png");
-    };
+    const pct = total > 0 ? Math.round((s.val / total) * 100) : 0;
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '11.5px Arial';
+    ctx.fillText(`${s.label}: ${s.val} (${pct}%)`, 272, y + 1);
+   });
+
+    return canvas.toDataURL('image/png');
+   };
 
     const listaRecuperacion = [];
     const graficosConsolidado = [];
+    const filasAlturaCons = {};
 
     seccionesActivas.forEach((secKey) => {
       const grupo = porSeccion[secKey];
@@ -1329,40 +1456,42 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
       const rSecCab = filaVaciaC();
       rSecCab[0] = `SECCIÓN ${secKey} (${tituloBim})`;
       rowsCons.push(rSecCab);
-      estiloFilaCons[rowsCons.length - 1] = estSecTit;
-      mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
+      const filaSecIdx = rowsCons.length - 1;
+      estiloFilaCons[filaSecIdx] = estSecTit;
+      filasAlturaCons[filaSecIdx] = 24;
+      mergesCons.push({ s: { r: filaSecIdx, c: 0 }, e: { r: filaSecIdx, c: totalColsCons - 1 } });
 
       const filaGrp1Idx = rowsCons.length;
       const rGrp1 = filaVaciaC();
-      rGrp1[0] = "Competencia";
-      rGrp1[1] = "RESULTADOS CUANTITATIVOS";
-      rGrp1[11] = "RESULTADOS CUALITATIVOS";
+      rGrp1[0] = 'Competencia';
+      rGrp1[1] = 'RESULTADOS CUANTITATIVOS';
+      rGrp1[11] = 'RESULTADOS CUALITATIVOS';
       rowsCons.push(rGrp1);
-      estiloFilaCons[filaGrp1Idx] = "DET_CAB";
+      estiloFilaCons[filaGrp1Idx] = 'DET_CAB';
 
       const filaGrp2Idx = rowsCons.length;
       const rGrp2 = filaVaciaC();
       [
-        ["LOGRO DESTACADO", 1],
-        ["LOGRO ESPERADO", 3],
-        ["EN PROCESO", 5],
-        ["EN INICIO", 7],
-        ["Total", 9]
+        ['LOGRO DESTACADO', 1],
+        ['LOGRO ESPERADO', 3],
+        ['EN PROCESO', 5],
+        ['EN INICIO', 7],
+        ['Total', 9]
       ].forEach(([tituloNivel, cStart]) => {
         rGrp2[cStart] = tituloNivel;
         mergesCons.push({ s: { r: filaGrp2Idx, c: cStart }, e: { r: filaGrp2Idx, c: cStart + 1 } });
       });
       rowsCons.push(rGrp2);
-      estiloFilaCons[filaGrp2Idx] = "DET_CAB";
+      estiloFilaCons[filaGrp2Idx] = 'DET_CAB';
 
       const filaGrp3Idx = rowsCons.length;
       const rGrp3 = filaVaciaC();
       for (let cStart = 1; cStart <= 9; cStart += 2) {
-        rGrp3[cStart] = "N°";
-        rGrp3[cStart + 1] = "%";
+        rGrp3[cStart] = 'N°';
+        rGrp3[cStart + 1] = '%';
       }
       rowsCons.push(rGrp3);
-      estiloFilaCons[filaGrp3Idx] = "DET_CAB";
+      estiloFilaCons[filaGrp3Idx] = 'DET_CAB';
 
       mergesCons.push(
         { s: { r: filaGrp1Idx, c: 0 }, e: { r: filaGrp3Idx, c: 0 } },
@@ -1372,12 +1501,13 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
 
       competencias.forEach((nombreComp, cIdx) => {
         const compFormateada = formatearNombreCompetencia(nombreComp, cIdx);
-        const notas = evaluados
-          .map((est) => est.notasComp[cIdx])
-          .filter((n) => ["AD", "A", "B", "C"].includes(n));
+        const notasNum = evaluados
+          .map((est) => parsearNota20Estad(est.notasComp?.[cIdx]))
+          .filter((n) => n !== null);
 
         evaluados.forEach((est) => {
-          if (est.notasComp[cIdx] === "C") {
+          const valRaw = est.notasComp?.[cIdx];
+          if (valRaw === 'C' || (typeof valRaw === 'number' && valRaw <= 10)) {
             listaRecuperacion.push({
               apellidosNombres: est.nombreFull,
               competencia: compFormateada,
@@ -1386,48 +1516,49 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
           }
         });
 
-        const nAD = notas.filter((n) => n === "AD").length;
-        const nA = notas.filter((n) => n === "A").length;
-        const nB = notas.filter((n) => n === "B").length;
-        const nC = notas.filter((n) => n === "C").length;
-        const totalEvalComp = notas.length;
+        const nDest = notasNum.filter((n) => n >= 18).length;
+        const nEsp = notasNum.filter((n) => n >= 14 && n <= 17).length;
+        const nProc = notasNum.filter((n) => n >= 11 && n <= 13).length;
+        const nIni = notasNum.filter((n) => n <= 10).length;
+        const totalEvalComp = notasNum.length;
 
-        const pAD = totalEvalComp > 0 ? Math.round((nAD / totalEvalComp) * 100) : 0;
-        const pA = totalEvalComp > 0 ? Math.round((nA / totalEvalComp) * 100) : 0;
-        const pB = totalEvalComp > 0 ? Math.round((nB / totalEvalComp) * 100) : 0;
-        const pC = totalEvalComp > 0 ? Math.round((nC / totalEvalComp) * 100) : 0;
-        const pTot = totalEvalComp > 0 ? 100 : 0;
+        const pct = (v) => (totalEvalComp > 0 ? `${Math.round((v / totalEvalComp) * 100)}%` : '0%');
+        const nAprobados = nDest + nEsp + nProc;
+        const nDesaprobados = nIni;
+        const pAprobados = totalEvalComp > 0 ? Math.round((nAprobados / totalEvalComp) * 100) : 0;
+        const pDesaprobados = totalEvalComp > 0 ? Math.round((nDesaprobados / totalEvalComp) * 100) : 0;
 
         const textoCualitativo = construirTextoCualitativo({
           secKey,
           tituloBim,
           totalEvalComp,
-          nAD,
-          nA,
-          nB,
-          nC,
-          pAD,
-          pA,
-          pB,
-          pC
+          nAprobados,
+          nDesaprobados,
+          pAprobados,
+          pDesaprobados
         });
 
         const rowComp = filaVaciaC();
         rowComp[0] = compFormateada;
-        rowComp[1] = nAD;
-        rowComp[2] = pAD;
-        rowComp[3] = nA;
-        rowComp[4] = pA;
-        rowComp[5] = nB;
-        rowComp[6] = pB;
-        rowComp[7] = nC;
-        rowComp[8] = pC;
+        rowComp[1] = nDest;
+        rowComp[2] = pct(nDest);
+        rowComp[3] = nEsp;
+        rowComp[4] = pct(nEsp);
+        rowComp[5] = nProc;
+        rowComp[6] = pct(nProc);
+        rowComp[7] = nIni;
+        rowComp[8] = pct(nIni);
         rowComp[9] = totalEvalComp;
-        rowComp[10] = pTot;
+        rowComp[10] = totalEvalComp > 0 ? '100%' : '0%';
         rowComp[11] = textoCualitativo;
         rowsCons.push(rowComp);
         const filaCompIdx = rowsCons.length - 1;
-        estiloFilaCons[filaCompIdx] = "DET_DATO";
+        estiloFilaCons[filaCompIdx] = 'DET_DATO';
+
+        const colsConc = Math.max(1, totalColsCons - 11);
+        const lineasConc = Math.max(1, Math.ceil(textoCualitativo.length / (colsConc * 12)));
+        const lineasComp = Math.max(1, Math.ceil(compFormateada.length / 26));
+        filasAlturaCons[filaCompIdx] = Math.max(36, Math.max(lineasConc, lineasComp) * 14 + 10);
 
         if (totalColsCons - 1 > 11) {
           mergesCons.push({
@@ -1438,11 +1569,11 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
 
         const filaTitGrafIdx = rowsCons.length;
         const rTitGraf = filaVaciaC();
-        rTitGraf[0] = "REPRESENTACION GRAFICA DE LOS RESULTADOS";
+        rTitGraf[0] = 'REPRESENTACIÓN GRÁFICA DE LOS RESULTADOS';
         rowsCons.push(rTitGraf);
         estiloFilaCons[filaTitGrafIdx] = {
-          font: { bold: true, sz: 9, color: { rgb: "DC2626" } },
-          alignment: { horizontal: "left", vertical: "center" }
+          font: { bold: true, sz: 9, color: { rgb: '0F766E' } },
+          alignment: { horizontal: 'left', vertical: 'center' }
         };
         mergesCons.push({
           s: { r: filaTitGrafIdx, c: 0 },
@@ -1450,10 +1581,10 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
         });
 
         const filaGrafInicio = rowsCons.length;
-        const filasReservadasGraf = 9;
+        const filasReservadasGraf = 11;
         for (let k = 0; k < filasReservadasGraf; k++) {
           rowsCons.push(filaVaciaC());
-          estiloFilaCons[rowsCons.length - 1] = "GRAF_ESPACIO";
+          estiloFilaCons[rowsCons.length - 1] = 'GRAF_ESPACIO';
         }
         mergesCons.push({
           s: { r: filaGrafInicio, c: 0 },
@@ -1466,56 +1597,57 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
           filaIdx: filaGrafInicio,
           filasReservadas: filasReservadasGraf,
           dataUrl: generarGraficoLogroPNG(`${secKey} - C${cIdx + 1}`, {
-            AD: nAD,
-            A: nA,
-            B: nB,
-            C: nC
+            destacado: nDest,
+            logrado: nEsp,
+            proceso: nProc,
+            inicio: nIni
           })
         });
       });
     });
 
-    rowsCons.push(filaVaciaC());
+   rowsCons.push(filaVaciaC());
     const rAnexoTit = filaVaciaC();
-    rAnexoTit[0] = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN POR COMPETENCIA";
+    rAnexoTit[0] = 'ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN POR COMPETENCIA';
     rowsCons.push(rAnexoTit);
     estiloFilaCons[rowsCons.length - 1] = estRom;
 
     const rAnexoInfo = filaVaciaC();
-    rAnexoInfo[0] = `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || "").trim()}   |   DOCENTE: ${String(docenteReal || "").trim()}   |   BIMESTRE: ${tituloBim}`;
+    rAnexoInfo[0] = `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || '').trim()}   |   DOCENTE: ${String(docenteReal || '').trim()}   |   BIMESTRE: ${tituloBim}`;
     rowsCons.push(rAnexoInfo);
     estiloFilaCons[rowsCons.length - 1] = estDat;
     mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
 
     const rAnexoCab = filaVaciaC();
-    rAnexoCab[0] = "NRO";
-    rAnexoCab[1] = "APELLIDOS Y NOMBRES";
-    rAnexoCab[6] = "NOMBRE DE LA COMPETENCIA";
-    rAnexoCab[11] = "GRADO Y SECCIÓN";
+    rAnexoCab[0] = 'NRO';
+    rAnexoCab[1] = 'APELLIDOS Y NOMBRES';
+    rAnexoCab[6] = 'NOMBRE DE LA COMPETENCIA';
+    rAnexoCab[11] = 'GRADO Y SECCIÓN';
     rowsCons.push(rAnexoCab);
-    estiloFilaCons[rowsCons.length - 1] = "DET_CAB";
+    const filaAnexoCabIdx = rowsCons.length - 1;
+    estiloFilaCons[filaAnexoCabIdx] = 'DET_CAB';
     mergesCons.push(
-      { s: { r: rowsCons.length - 1, c: 1 }, e: { r: rowsCons.length - 1, c: 5 } },
-      { s: { r: rowsCons.length - 1, c: 6 }, e: { r: rowsCons.length - 1, c: 10 } },
-      { s: { r: rowsCons.length - 1, c: 11 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } }
+      { s: { r: filaAnexoCabIdx, c: 1 }, e: { r: filaAnexoCabIdx, c: 5 } },
+      { s: { r: filaAnexoCabIdx, c: 6 }, e: { r: filaAnexoCabIdx, c: 10 } },
+      { s: { r: filaAnexoCabIdx, c: 11 }, e: { r: filaAnexoCabIdx, c: totalColsCons - 1 } }
     );
 
     if (listaRecuperacion.length === 0) {
       const rVacioRec = filaVaciaC();
-      rVacioRec[0] = `No hay estudiantes con nivel "C" en ${tituloBim}.`;
+      rVacioRec[0] = `No hay estudiantes con nivel "C" / desaprobados en ${tituloBim}.`;
       rowsCons.push(rVacioRec);
       estiloFilaCons[rowsCons.length - 1] = estDat;
       mergesCons.push({ s: { r: rowsCons.length - 1, c: 0 }, e: { r: rowsCons.length - 1, c: totalColsCons - 1 } });
     } else {
       listaRecuperacion.forEach((item, idx) => {
         const rRec = filaVaciaC();
-        rRec[0] = String(idx + 1).padStart(2, "0");
+        rRec[0] = String(idx + 1).padStart(2, '0');
         rRec[1] = item.apellidosNombres;
         rRec[6] = item.competencia;
         rRec[11] = item.gradoSeccion;
         rowsCons.push(rRec);
         const idxFila = rowsCons.length - 1;
-        estiloFilaCons[idxFila] = "ANEXO_DATO";
+        estiloFilaCons[idxFila] = 'ANEXO_DATO';
         mergesCons.push(
           { s: { r: idxFila, c: 1 }, e: { r: idxFila, c: 5 } },
           { s: { r: idxFila, c: 6 }, e: { r: idxFila, c: 10 } },
@@ -1525,32 +1657,51 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     }
 
     const wsCons = XLSX.utils.aoa_to_sheet(rowsCons);
-    wsCons["!merges"] = mergesCons;
+    wsCons['!merges'] = mergesCons;
 
     const estCabLimpio = {
-      font: { bold: true, sz: 9, color: { rgb: "000000" } },
+      font: { bold: true, sz: 9, color: { rgb: 'FFFFFF' } },
+      fill: { fgColor: { rgb: '0F766E' } },
       border: borderThin,
-      alignment: { horizontal: "center", vertical: "center", wrapText: true }
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
+    };
+
+    const estNumCLimpio = {
+      font: { sz: 9, bold: true, color: { rgb: '0F172A' } },
+      border: borderThin,
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
+    };
+
+    const estPctCLimpio = {
+      font: { sz: 9, color: { rgb: '2563EB' } },
+      border: borderThin,
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
+    };
+
+    const estConcLimpio = {
+      font: { sz: 9, color: { rgb: '0F172A' } },
+      border: borderThin,
+      alignment: { horizontal: 'left', vertical: 'center', wrapText: true }
     };
 
     for (let r = 0; r < rowsCons.length; r++) {
       const tipo = estiloFilaCons[r];
-      const limiteCol = tipo === "RES_CAB" || tipo === "RES_DATO" ? anchoResumen : totalColsCons;
+      const limiteCol = tipo === 'RES_CAB' || tipo === 'RES_DATO' ? anchoResumen : totalColsCons;
 
       for (let c = 0; c < limiteCol; c++) {
         const ref = XLSX.utils.encode_cell({ r, c });
-        if (!wsCons[ref]) wsCons[ref] = { t: "s", v: "" };
+        if (!wsCons[ref]) wsCons[ref] = { t: 's', v: '' };
         const celdaActual = wsCons[ref];
 
         const estiloBaseCelda =
-          tipo === "RES_CAB" || tipo === "DET_CAB" ? estCabLimpio :
-          tipo === "RES_DATO" ? (c === 0 ? estConc : (c % 2 === 1 ? estNumC : estPctC)) :
-          tipo === "DET_DATO" ? ((c === 0 || c >= 11) ? estConc : ((c % 2 === 1) ? estNumC : estPctC)) :
-          tipo === "ANEXO_DATO" ? ((c === 0 || c >= 11) ? estNumC : estConc) :
-          tipo === "GRAF_ESPACIO" ? estDat :
+          tipo === 'RES_CAB' || tipo === 'DET_CAB' ? estCabLimpio :
+          tipo === 'RES_DATO' ? (c === 0 ? estConcLimpio : (c % 2 === 1 ? estNumCLimpio : estPctCLimpio)) :
+          tipo === 'DET_DATO' ? ((c === 0 || c >= 11) ? estConcLimpio : ((c % 2 === 1) ? estNumCLimpio : estPctCLimpio)) :
+          tipo === 'ANEXO_DATO' ? ((c === 0 || c >= 11) ? estNumCLimpio : estConcLimpio) :
+          tipo === 'GRAF_ESPACIO' ? estDat :
           tipo;
 
-        if (estiloBaseCelda) {
+        if (estiloBaseCelda && typeof estiloBaseCelda === 'object') {
           wsCons[ref] = {
             ...celdaActual,
             s: estiloBaseCelda,
@@ -1560,46 +1711,79 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
       }
     }
 
-    wsCons["!cols"] = Array.from({ length: totalColsCons }, (_, cIdx) => {
-      if (cIdx === 0) return { wch: 20 };
-      return { wch: cIdx % 2 === 1 ? 4.2 : 4.6 };
+    // Anchos cómodos para evitar desbordes en conclusiones y anexo
+    wsCons['!cols'] = Array.from({ length: totalColsCons }, (_, cIdx) => {
+      if (cIdx === 0) return { wch: 30 };
+      if (cIdx >= 11) return { wch: 16 };
+      return { wch: cIdx % 2 === 1 ? 8 : 8.5 };
     });
 
-    wsCons["!rows"] = rowsCons.map((filaArr, rIdx) => {
+    wsCons['!rows'] = rowsCons.map((filaArr, rIdx) => {
       const tipo = estiloFilaCons[rIdx];
-      if (rIdx === 1) return { hpt: 26 };
-      if (tipo === "DET_DATO") {
-        const largoTexto = String(filaArr[11] || "").length;
-        return { hpt: largoTexto > 190 ? 64 : 52 };
+      if (rIdx === 1) return { hpt: 28 };
+      if (tipo === 'DET_DATO') {
+        const largoTexto = String(filaArr[11] || '').length;
+        const colsTexto = Math.max(1, totalColsCons - 11);
+        const lineas = Math.max(2, Math.ceil(largoTexto / (colsTexto * 13)));
+        return { hpt: Math.max(54, lineas * 15 + 10) };
       }
-      if (tipo === "GRAF_ESPACIO") return { hpt: 20 };
-      if (tipo === "ANEXO_DATO") {
+      if (tipo === 'GRAF_ESPACIO') return { hpt: 20 };
+      if (tipo === 'ANEXO_DATO') {
         const textoLargo = Math.max(
-          String(filaArr[1] || "").length,
-          String(filaArr[6] || "").length
+          String(filaArr[1] || '').length,
+          String(filaArr[6] || '').length
         );
-        return { hpt: textoLargo > 34 ? 30 : 22 };
+        return { hpt: textoLargo > 48 ? 34 : 24 };
       }
-      if (tipo === "RES_CAB" || tipo === "DET_CAB") return { hpt: 24 };
-      if (tipo === "RES_DATO") return { hpt: 20 };
+      if (tipo === 'RES_CAB' || tipo === 'DET_CAB') return { hpt: 24 };
+      if (tipo === 'RES_DATO') return { hpt: 21 };
       return { hpt: 18 };
     });
 
-    wsCons["!pageSetup"] = { fitToWidth: 1, fitToHeight: 0, orientation: "landscape" };
-    wsCons["!graficos"] = graficosConsolidado;
+    wsCons['!pageSetup'] = { fitToWidth: 1, fitToHeight: 0, orientation: 'landscape' };
+    wsCons['!sheetViews'] = [{ showGridLines: true }];
+    wsCons['!graficos'] = graficosConsolidado;
     return wsCons;
   };
 
- const wsConsolidado = await construirHojaConsolidado();
-  const graficos = wsConsolidado["!graficos"] || [];
-  const nombreArchivo = `Registro Auxiliar 2026 - ${textoBimestre || ""} - ${grado || ""} - ${area || ""}.xlsx`;
+  const wsConsolidado = await construirHojaConsolidado();
+  const graficos = wsConsolidado['!graficos'] || [];
+  const nombreArchivo = `Registro Auxiliar ${anioExport} - ${textoBimestre || ''} - ${grado || ''} - ${area || ''}.xlsx`;
 
   const excelWb = new ExcelJS.Workbook();
   excelWb.calcProperties.fullCalcOnLoad = true;
 
+  // Dentro del bucle de seccionesActivas -> competencias:
+  const compActual =
+  typeof nombreComp !== 'undefined'
+    ? nombreComp
+    : typeof comp !== 'undefined'
+      ? comp
+      : typeof competencia !== 'undefined'
+        ? competencia
+        : '';
+
+  const claveComp = String(compActual ?? '').trim();
+  const idxComp =
+    typeof cIdx === 'number'
+      ? cIdx
+      : (typeof indicePorComp !== 'undefined' ? indicePorComp.get(claveComp) : -1);
+
+  if (
+  typeof acumuladoPorComp !== 'undefined' &&
+  idxComp !== undefined &&
+  idxComp >= 0 &&
+  acumuladoPorComp[idxComp]
+  ) {
+  acumuladoPorComp[idxComp].nDest += Number(nDest) || 0;
+  acumuladoPorComp[idxComp].nEsp += Number(nEsp) || 0;
+  acumuladoPorComp[idxComp].nProc += Number(nProc) || 0;
+  acumuladoPorComp[idxComp].nIni += Number(nIni) || 0;
+  }
+
   const convertirColorARGB = (rgb) => {
     if (!rgb) return undefined;
-    const limpio = String(rgb).replace(/^#/, "").trim().toUpperCase();
+    const limpio = String(rgb).replace(/^#/, '').trim().toUpperCase();
     if (limpio.length === 8) return limpio;
     if (limpio.length === 6) return `FF${limpio}`;
     return undefined;
@@ -1609,29 +1793,29 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     if (!b || !b.style) return undefined;
     return {
       style: b.style,
-      color: { argb: convertirColorARGB(b.color?.rgb) || "FF000000" }
+      color: { argb: convertirColorARGB(b.color?.rgb) || 'FFCBD5E1' }
     };
   };
 
   const aplicarEstiloSheetJSaExcelJS = (cellEj, estiloS) => {
-    if (!estiloS || typeof estiloS !== "object") return;
+    if (!estiloS || typeof estiloS !== 'object') return;
 
     if (estiloS.font) {
       cellEj.font = {
-        name: "Calibri",
+        name: 'Calibri',
         size: estiloS.font.sz || 9,
         bold: Boolean(estiloS.font.bold),
         italic: Boolean(estiloS.font.italic),
         underline: Boolean(estiloS.font.underline),
-        color: { argb: convertirColorARGB(estiloS.font.color?.rgb) || "FF000000" }
+        color: { argb: convertirColorARGB(estiloS.font.color?.rgb) || 'FF0F172A' }
       };
     }
 
     const fg = convertirColorARGB(estiloS.fill?.fgColor?.rgb);
     if (fg) {
       cellEj.fill = {
-        type: "pattern",
-        pattern: estiloS.fill?.patternType || "solid",
+        type: 'pattern',
+        pattern: estiloS.fill?.patternType || 'solid',
         fgColor: { argb: fg }
       };
     }
@@ -1647,8 +1831,8 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
 
     if (estiloS.alignment) {
       cellEj.alignment = {
-        horizontal: estiloS.alignment.horizontal || "left",
-        vertical: estiloS.alignment.vertical || "middle",
+        horizontal: estiloS.alignment.horizontal || 'left',
+        vertical: estiloS.alignment.vertical || 'middle',
         wrapText: Boolean(estiloS.alignment.wrapText)
       };
     }
@@ -1656,18 +1840,18 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
 
   const agregarHojaDesdeSheetJS = (sheetJS, nombreHoja) => {
     const wsEj = excelWb.addWorksheet(nombreHoja, {
-      pageSetup: { orientation: "landscape", fitToWidth: 1, fitToHeight: 0 },
+      pageSetup: { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 },
       views: [{ showGridLines: true }]
     });
 
-    const refRange = sheetJS["!ref"];
+    const refRange = sheetJS['!ref'];
     if (!refRange) return wsEj;
 
     const rango = XLSX.utils.decode_range(refRange);
 
     for (let r = rango.s.r; r <= rango.e.r; r++) {
       const rowEj = wsEj.getRow(r + 1);
-      const hpt = sheetJS["!rows"]?.[r]?.hpt;
+      const hpt = sheetJS['!rows']?.[r]?.hpt;
       if (hpt) rowEj.height = hpt;
 
       for (let c = rango.s.c; c <= rango.e.c; c++) {
@@ -1679,21 +1863,21 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
           if (cellS.f) {
             cellEj.value = { formula: cellS.f, result: cellS.v };
           } else {
-            cellEj.value = cellS.v ?? "";
+            cellEj.value = cellS.v ?? '';
           }
           if (cellS.z) cellEj.numFmt = cellS.z;
           aplicarEstiloSheetJSaExcelJS(cellEj, cellS.s);
         } else {
-          cellEj.value = "";
+          cellEj.value = '';
         }
       }
     }
 
-    (sheetJS["!cols"] || []).forEach((colDef, cIdx) => {
+    (sheetJS['!cols'] || []).forEach((colDef, cIdx) => {
       if (colDef?.wch) wsEj.getColumn(cIdx + 1).width = Math.max(colDef.wch, 4.5);
     });
 
-    (sheetJS["!merges"] || []).forEach((m) => {
+    (sheetJS['!merges'] || []).forEach((m) => {
       try {
         wsEj.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1);
       } catch (_) {
@@ -1704,711 +1888,944 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
     return wsEj;
   };
 
-   const aplicarAjustesProfesionalesExcelJS = (wsEj, sheetJS, nombreHoja) => {
+  const aplicarAjustesProfesionalesExcelJS = (wsEj, sheetJS, nombreHoja) => {
   const totalCols = wsEj.columnCount || 12;
 
-  const anchoRangoCombinado = (colStart, colEnd) => {
-    let suma = 0;
-    for (let c = colStart; c <= colEnd; c++) {
-      suma += wsEj.getColumn(c).width || 8;
+  const extraerTextoCelda = (cell) => {
+    const rawVal = cell?.value;
+    if (typeof rawVal === 'object' && rawVal !== null) {
+      return String(rawVal.result ?? rawVal.text ?? '');
     }
-    return Math.max(suma, wsEj.getColumn(colStart).width || 8);
-  };
-
-  const calcularLineasTexto = (texto, anchoEfectivo, factor = 1.08) => {
-    const limpio = String(texto ?? "").replace(/\r\n/g, "\n").trim();
-    if (!limpio) return 1;
-    const charsPorLinea = Math.max(10, Math.floor(anchoEfectivo * factor));
-    return limpio
-      .split("\n")
-      .reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / charsPorLinea)), 0);
+    return String(rawVal ?? '');
   };
 
   const limpiarRellenoCelda = (cell) => {
-    cell.fill = {
-      type: "pattern",
-      pattern: "none"
-    };
+    cell.fill = { type: 'pattern', pattern: 'none' };
   };
 
-  if (nombreHoja === "CONSOLIDADO") {
-    // 1. Medidas exactas por bloque (A: competencia, B:K pares N°/%, L:Y cualitativos)
-    for (let c = 1; c <= totalCols; c++) {
-      if (c === 1) {
-        wsEj.getColumn(c).width = 27;
-      } else if (c >= 2 && c <= 11) {
-        wsEj.getColumn(c).width = c % 2 === 0 ? 5.6 : 6.2;
-      } else if (c >= 12 && c <= 25) {
-        wsEj.getColumn(c).width = 6.2;
-      } else {
-        wsEj.getColumn(c).width = c % 2 === 0 ? 5.8 : 6.4;
-      }
+  const anchoRangoCombinado = (colStart, colEnd) => {
+    const inicio = Math.max(1, Math.min(colStart, colEnd));
+    const fin = Math.min(wsEj.columnCount || colEnd, Math.max(colStart, colEnd));
+    let suma = 0;
+    for (let c = inicio; c <= fin; c++) {
+      suma += wsEj.getColumn(c).width || 8;
     }
+    return Math.max(suma, wsEj.getColumn(inicio).width || 8);
+  };
 
-    const mergesLista = (sheetJS["!merges"] || []).map((m) => ({
-      r1: m.s.r + 1,
-      r2: m.e.r + 1,
-      c1: m.s.c + 1,
-      c2: m.e.c + 1
-    }));
+  const calcularLineasTexto = (texto, anchoEfectivo, factor = 1.08) => {
+    const limpio = String(texto ?? '').replace(/\r\n/g, '\n').trim();
+    if (!limpio) return 1;
+    const charsPorLinea = Math.max(10, Math.floor(anchoEfectivo * factor));
+    return limpio
+      .split('\n')
+      .reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / charsPorLinea)), 0);
+  };
 
-    // 2. Auto-ajuste de wrapText y altura base compacta
-    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-      const valA = String(row.getCell(1).value || "").trim();
-      let maxLineas = 1;
-      let tamFuenteMax = 8.5;
+  const anchoQual = anchoRangoCombinado(12, Math.min(totalCols, 25));
 
-      row.eachCell({ includeEmpty: false }, (cell) => {
-        const rawVal = cell.value;
-        const txt =
-          typeof rawVal === "object" && rawVal !== null
-            ? rawVal.result ?? rawVal.text ?? ""
-            : rawVal ?? "";
-
-        const sz = cell.font?.size || 8.5;
-        if (sz > tamFuenteMax) tamFuenteMax = sz;
-
-        const wrapActivo = Boolean(cell.alignment?.wrapText);
-        if (!wrapActivo || String(txt).trim() === "") return;
-
-        const mergeMatch = mergesLista.find(
-          (m) => cell.col >= m.c1 && cell.col <= m.c2 && rowNumber >= m.r1 && rowNumber <= m.r2
-        );
-
-        const anchoEfectivo = mergeMatch
-          ? anchoRangoCombinado(mergeMatch.c1, mergeMatch.c2)
-          : wsEj.getColumn(cell.col).width || 10;
-
-        const factor = mergeMatch && mergeMatch.c2 - mergeMatch.c1 >= 4 ? 1.18 : 1.02;
-        const lineas = calcularLineasTexto(txt, anchoEfectivo, factor);
-        const spanFilas = mergeMatch ? Math.max(1, mergeMatch.r2 - mergeMatch.r1 + 1) : 1;
-        const lineasPorFila = Math.ceil(lineas / spanFilas);
-
-        if (lineasPorFila > maxLineas) maxLineas = lineasPorFila;
-      });
-
-      let alturaBase = 19;
-      if (rowNumber === 2) alturaBase = 24;
-      else if (rowNumber === 3) alturaBase = 20;
-      else if (valA === "GRADO" || valA === "CANTIDAD") alturaBase = 21;
-      else if (valA.startsWith("SECCIÓN ")) alturaBase = 22;
-      else if (valA.startsWith("REPRESENTACION GRAFICA")) alturaBase = 20;
-
-      const altoLinea = Math.max(12.5, tamFuenteMax * 1.5);
-      const alturaCalculada =
-        maxLineas > 1 ? Math.max(alturaBase, maxLineas * altoLinea + 5) : alturaBase;
-
-      row.height = Math.min(Math.round(alturaCalculada), 62);
-    });
-
-    // 3. Alineación en RESUMEN (concepto justificado, datos centrados, sin relleno extra)
-    const refRange = sheetJS["!ref"];
-    if (refRange) {
-      const rango = XLSX.utils.decode_range(refRange);
-      for (let r = rango.s.r; r <= rango.e.r; r++) {
-        const rowEj = wsEj.getRow(r + 1);
-        const v0 = String(sheetJS[XLSX.utils.encode_cell({ r, c: 0 })]?.v || "");
-        const esFilaResumen = [
-          "GRADO",
-          "CANTIDAD",
-          "Total de estudiantes",
-          "Total de evaluados",
-          "No evaluados",
-          "Trasladados"
-        ].includes(v0);
-
-        if (esFilaResumen) {
-          for (let c = 1; c <= totalCols; c++) {
-            const cell = rowEj.getCell(c);
-            if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
-              cell.alignment = {
-                ...(cell.alignment || {}),
-                horizontal: c === 1 ? "justify" : "center",
-                vertical: "middle",
-                wrapText: c === 1
-              };
-            }
-          }
+   if (nombreHoja === 'REGISTRO') {
+      const extraerTextoReg = (cell) => {
+        const rawVal = cell?.value;
+        if (typeof rawVal === 'object' && rawVal !== null) {
+          return String(rawVal.result ?? rawVal.text ?? '');
         }
-      }
-    }
-
-    // 4. Fondo claro SOLO en encabezados + "TOTAL" en mayúsculas + filas de datos limpias
-    const tonoEncabezado = "FFEAF3EE";
-    const tonoSubEncabezado = "FFF4F8F6";
-    const tonoBorde = "FF9FB3A8";
-
-    const normalizarTextoEncabezado = (txt) => {
-      const limpio = String(txt ?? "").trim();
-      if (!limpio) return "";
-      if (limpio.toLowerCase() === "total") return "TOTAL";
-      return limpio;
-    };
-
-    const esEncabezadoDetallado = (textoFila) => {
-      const u = textoFila.toUpperCase();
-      return (
-        u.includes("RESULTADOS CUANTITATIVOS") ||
-        u.includes("LOGRO DESTACADO") ||
-        u.includes("LOGRO ESPERADO") ||
-        u.includes("EN PROCESO") ||
-        u.includes("EN INICIO") ||
-        u.includes("RESULTADOS CUALITATIVOS") ||
-        u === "COMPETENCIA" ||
-        u === "N°" ||
-        u === "%"
-      );
-    };
-
-    const colToLetter = (colIdx) => {
-      let n = colIdx;
-      let s = "";
-      while (n > 0) {
-        const m = (n - 1) % 26;
-        s = String.fromCharCode(65 + m) + s;
-        n = Math.floor((n - 1) / 26);
-      }
-      return s;
-    };
-
-    // Detectar rango de filas del ANEXO para acotarlo a A:P (1..16) sin perder info ni grado
-    const anexoCols = Math.min(totalCols, 16); // A:P
-    let filaAnexoTit = null;
-    let filaAnexoInfo = null;
-    let filaAnexoCab = null;
-    const filasAnexoAlumnos = [];
-
-    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-      const valA = String(row.getCell(1).value || "").trim();
-      const textos = [];
-      for (let c = 1; c <= totalCols; c++) {
-        const v = row.getCell(c).value;
-        const s = typeof v === "object" && v !== null ? (v.result ?? v.text ?? "") : (v ?? "");
-        if (String(s).trim()) textos.push(String(s).trim());
-      }
-      const joined = textos.join(" ").toUpperCase();
-
-      if (valA.toUpperCase().startsWith("ANEXO:") || joined.includes("ANEXO: RELACIÓN")) {
-        filaAnexoTit = rowNumber;
-      } else if (
-        filaAnexoTit &&
-        !filaAnexoInfo &&
-        (joined.includes("INSTITUCIÓN EDUCATIVA") || joined.includes("INSTITUCION EDUCATIVA"))
-      ) {
-        filaAnexoInfo = rowNumber;
-      } else if (
-        filaAnexoTit &&
-        !filaAnexoCab &&
-        joined.includes("APELLIDOS Y NOMBRES") &&
-        joined.includes("NOMBRE DE LA COMPETENCIA")
-      ) {
-        filaAnexoCab = rowNumber;
-      } else if (filaAnexoCab && /^\d{1,3}$/.test(valA)) {
-        filasAnexoAlumnos.push(rowNumber);
-      }
-    });
-
-    if (filaAnexoTit) {
-      const filaAnexoFin =
-        filasAnexoAlumnos.length > 0
-          ? filasAnexoAlumnos[filasAnexoAlumnos.length - 1]
-          : (filaAnexoCab || filaAnexoTit);
-
-      // Desarmar merges previos tanto en _merges como en model.merges dentro del Anexo
-      const refsMerges = new Set([
-        ...Object.keys(wsEj._merges || {}),
-        ...(Array.isArray(wsEj.model?.merges) ? wsEj.model.merges : [])
-      ]);
-
-      refsMerges.forEach((ref) => {
-        const match = String(ref).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
-        if (!match) return;
-        const r1 = Number(match[2]);
-        const r2 = Number(match[4]);
-        if (r1 >= filaAnexoTit && r2 <= filaAnexoFin) {
-          try {
-            wsEj.unMergeCells(ref);
-          } catch (_) {}
-        }
-      });
-
-      const bordeAnexo = {
-        top: { style: "thin", color: { argb: tonoBorde } },
-        bottom: { style: "thin", color: { argb: tonoBorde } },
-        left: { style: "thin", color: { argb: tonoBorde } },
-        right: { style: "thin", color: { argb: tonoBorde } }
+        return String(rawVal ?? '');
       };
 
-      // 1. Título del Anexo (A:P)
-      try {
-        wsEj.mergeCells(filaAnexoTit, 1, filaAnexoTit, anexoCols);
-      } catch (_) {}
-      const rowTit = wsEj.getRow(filaAnexoTit);
-      const cellTit = rowTit.getCell(1);
-      cellTit.value = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN";
-      cellTit.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF1F3A2D" } };
-      cellTit.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
-      rowTit.height = 24;
-      for (let c = anexoCols + 1; c <= totalCols; c++) {
-        const cell = rowTit.getCell(c);
-        cell.value = null;
-        limpiarRellenoCelda(cell);
-        cell.border = {};
-      }
+      const thinColor = 'FFCBD5E1';
+      const outerColor = 'FF334155';
 
-      // 2. Línea de datos institucionales (A:P) - conservando su texto
-      if (filaAnexoInfo) {
-        const rowInfo = wsEj.getRow(filaAnexoInfo);
-        const textoInfoOriginal =
-          String(rowInfo.getCell(1).value || "").trim() ||
-          `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || "").trim()}   |   DOCENTE: ${String(docenteReal || "").trim()}   |   BIMESTRE: ${tituloBim}`;
+      const borderThinReg = {
+        top: { style: 'thin', color: { argb: thinColor } },
+        bottom: { style: 'thin', color: { argb: thinColor } },
+        left: { style: 'thin', color: { argb: thinColor } },
+        right: { style: 'thin', color: { argb: thinColor } }
+      };
 
-        try {
-          wsEj.mergeCells(filaAnexoInfo, 1, filaAnexoInfo, anexoCols);
-        } catch (_) {}
-
-        const cellInfo = rowInfo.getCell(1);
-        cellInfo.value = textoInfoOriginal;
-        cellInfo.font = { name: "Calibri", size: 8.5, bold: true, color: { argb: "FF1E293B" } };
-        cellInfo.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
-        rowInfo.height = 22;
-
-        for (let c = 1; c <= totalCols; c++) {
-          const cell = rowInfo.getCell(c);
-          if (c > anexoCols) {
-            cell.value = null;
-            limpiarRellenoCelda(cell);
-            cell.border = {};
-          } else {
-            cell.border = bordeAnexo;
-          }
-        }
-      }
-
-      // 3. Cabecera y filas de alumnos (A: NRO, B:F NOMBRES, G:K COMPETENCIA, L:P GRADO Y SECCIÓN)
-      const filasACerrar = [
-        ...(filaAnexoCab ? [filaAnexoCab] : []),
-        ...filasAnexoAlumnos
-      ];
-
-      filasACerrar.forEach((rNum) => {
-        const esCab = rNum === filaAnexoCab;
-        const row = wsEj.getRow(rNum);
-
-        // Rescatar valor de GRADO Y SECCIÓN si estaba en columnas > 12 antes de descombinar
-        let valorGradoRescatado = String(row.getCell(12).value || "").trim();
-        if (!valorGradoRescatado) {
-          for (let c = 13; c <= totalCols; c++) {
-            const v = String(row.getCell(c).value || "").trim();
-            if (v) {
-              valorGradoRescatado = v;
-              break;
-            }
-          }
-        }
-
-        if (!esCab && anexoCols >= 16) {
-          try { wsEj.mergeCells(rNum, 2, rNum, 6); } catch (_) {}
-          try { wsEj.mergeCells(rNum, 7, rNum, 11); } catch (_) {}
-          try { wsEj.mergeCells(rNum, 12, rNum, 16); } catch (_) {}
-        } else if (esCab && anexoCols >= 16) {
-          try { wsEj.mergeCells(rNum, 2, rNum, 6); } catch (_) {}
-          try { wsEj.mergeCells(rNum, 7, rNum, 11); } catch (_) {}
-          try { wsEj.mergeCells(rNum, 12, rNum, 16); } catch (_) {}
-        }
-
-        if (valorGradoRescatado) {
-          row.getCell(12).value = valorGradoRescatado;
-        }
-
-        for (let c = 1; c <= totalCols; c++) {
-          const cell = row.getCell(c);
-          if (c > anexoCols) {
-            cell.value = null;
-            limpiarRellenoCelda(cell);
-            cell.border = {};
-          } else {
-            cell.border = bordeAnexo;
-            if (esCab) {
-              cell.fill = {
-                type: "pattern",
-                pattern: "solid",
-                fgColor: { argb: tonoEncabezado }
-              };
-              cell.font = {
-                name: "Calibri",
-                size: 8.5,
-                bold: true,
-                color: { argb: "FF1E293B" }
-              };
-              cell.alignment = {
-                horizontal: c === 1 || c >= 12 ? "center" : "justify",
-                vertical: "middle",
-                wrapText: true
-              };
-            } else {
-              limpiarRellenoCelda(cell);
-              cell.font = {
-                name: "Calibri",
-                size: 8.5,
-                bold: false,
-                color: { argb: "FF1E293B" }
-              };
-              cell.alignment = {
-                horizontal: c === 1 || c >= 12 ? "center" : "justify",
-                vertical: "middle",
-                wrapText: true
-              };
-            }
-          }
-        }
-        row.height = esCab ? 22 : 26;
-      });
-
-      // Limpiar bordes/rellenos sobrantes a la derecha en título e info
-      [filaAnexoTit, filaAnexoInfo].filter(Boolean).forEach((rNum) => {
-        const row = wsEj.getRow(rNum);
-        for (let c = anexoCols + 1; c <= totalCols; c++) {
-          const cell = row.getCell(c);
-          cell.value = null;
-          limpiarRellenoCelda(cell);
-          cell.border = {};
-        }
-        const cellA = row.getCell(1);
-        if (rNum === filaAnexoTit) {
-          cellA.value = "ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN";
-          cellA.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFDC2626" } };
-          cellA.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
-          row.height = 24;
-        }
-      });
-
-      // Evitar que merges residuales fuera de A:P queden en el modelo
-      const limiteLetra = colToLetter(anexoCols);
-      void limiteLetra;
-    }
-
-    // 5. Encabezados DETALLADO y filas de datos limpias (sin tocar el ANEXO ya cerrado)
-    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-      if (filaAnexoTit && rowNumber >= filaAnexoTit) return;
-
-      const valA = String(row.getCell(1).value || "").trim();
-      const textosFila = [];
-      for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-        const v = row.getCell(c).value;
-        const s = typeof v === "object" && v !== null ? (v.result ?? v.text ?? "") : (v ?? "");
-        if (String(s).trim()) textosFila.push(String(s).trim());
-      }
-      const filaTexto = textosFila.join(" ");
-
-      if (esEncabezadoDetallado(filaTexto)) {
-        const esFilaNroPct = textosFila.includes("N°") && textosFila.includes("%");
-        const fillColor = esFilaNroPct ? tonoSubEncabezado : tonoEncabezado;
-
-        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-          const cell = row.getCell(c);
-          const rawVal = cell.value;
-          const currentTxt =
-            typeof rawVal === "object" && rawVal !== null
-              ? (rawVal.result ?? rawVal.text ?? "")
-              : (rawVal ?? "");
-
-          const normalizado = normalizarTextoEncabezado(currentTxt);
-          if (normalizado) cell.value = normalizado;
-
-          const tieneBorde =
-            cell.border?.top || cell.border?.bottom || cell.border?.left || cell.border?.right;
-
-          if (tieneBorde || normalizado) {
-            cell.fill = {
-              type: "pattern",
-              pattern: "solid",
-              fgColor: { argb: fillColor }
-            };
-            cell.font = {
-              name: "Calibri",
-              size: 8.5,
-              bold: true,
-              color: { argb: "FF1E293B" }
-            };
-            cell.alignment = {
-              horizontal: "justify",
-              vertical: "middle",
-              wrapText: true
-            };
-            cell.border = {
-              top: { style: "thin", color: { argb: tonoBorde } },
-              bottom: { style: "thin", color: { argb: tonoBorde } },
-              left: { style: "thin", color: { argb: tonoBorde } },
-              right: { style: "thin", color: { argb: tonoBorde } }
-            };
-          }
-        }
-        row.height = esFilaNroPct ? 20 : 22;
-        return;
-      }
-
-      if (valA.startsWith("SECCIÓN ")) {
-        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-          limpiarRellenoCelda(row.getCell(c));
-        }
-        row.getCell(1).font = {
-          name: "Calibri",
-          size: 9.5,
-          bold: true,
-          color: { argb: "FF1F3A2D" }
-        };
-        row.height = Math.max(row.height || 22, 23);
-      }
-    });
-
-    wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-      if (filaAnexoTit && rowNumber >= filaAnexoTit) return;
-      const valA = String(row.getCell(1).value || "").trim();
-      const qual = String(row.getCell(12).value || "").trim();
-      if (valA.toLowerCase().startsWith("gestiona proyectos") || qual.length > 140) {
-        for (let c = 1; c <= Math.min(totalCols, 25); c++) {
-          limpiarRellenoCelda(row.getCell(c));
-        }
-        row.getCell(1).alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
-        for (let c = 12; c <= Math.min(totalCols, 25); c++) {
-          const cell = row.getCell(c);
-          if (cell.value !== "" && cell.value !== null && cell.value !== undefined) {
-            cell.alignment = { horizontal: "justify", vertical: "middle", wrapText: true };
-          }
-        }
-        row.height = Math.max(row.height || 38, 44);
-       }
-      });
-    }
-
-    if (nombreHoja === "SIAGIE") {
-      wsEj.getColumn(1).width = 8.5;
-      wsEj.getColumn(2).width = 7.5;
-      wsEj.getColumn(3).width = 36;
-      for (let c = 4; c <= totalCols; c++) {
-        wsEj.getColumn(c).width = c % 2 === 0 ? 6.5 : 52;
-      }
-      wsEj.eachRow((row, rowNumber) => {
-        if (rowNumber <= 2) {
-          row.height = 24;
-        } else {
-          const maxLen = Math.max(
-            ...Array.from({ length: totalCols }, (_, i) =>
-              String(row.getCell(i + 1).value || "").length
-            )
-          );
-          row.height = maxLen > 100 ? 40 : 25;
-        }
-      });
-    }
-
-   if (nombreHoja === "REGISTRO") {
-      // Ajuste de anchos para columnas clave de REGISTRO (SEXO y PROM uniformizados)
-      const anchoSexoProm = 6.5; // Ajusta a 7.2 - 7.8 según prefieras
+      // Anchos base para columnas fijas y dinámicas de REGISTRO
+      const anchoSexoProm = 7.0;
       wsEj.getColumn(1).width = Math.max(wsEj.getColumn(1).width || 6, 6.5); // A: N°
       wsEj.getColumn(2).width = anchoSexoProm; // B: SEXO
-      wsEj.getColumn(10).width = Math.max(wsEj.getColumn(10).width || 9, 9.0); // J: LOGRO
+      wsEj.getColumn(3).width = Math.max(wsEj.getColumn(3).width || 32, 36); // C: APELLIDOS Y NOMBRES
 
-      // Detecta dinámicamente la columna PROM en fila 4/5 (fallback a columna 9 / I)
+      // Detectar dinámicamente PROM, LOGRO y el bloque RESUMEN ESTADÍSTICO
       let colProm = 9;
-      for (let c = 4; c <= Math.min(totalCols, 12); c++) {
-        const txt4 = String(wsEj.getRow(4).getCell(c).value || "").trim().toUpperCase();
-        const txt5 = String(wsEj.getRow(5).getCell(c).value || "").trim().toUpperCase();
-        if (txt4 === "PROM" || txt5 === "PROM") {
-          colProm = c;
+      let colLogro = 10;
+      for (let c = 4; c <= totalCols; c++) {
+        const txt4 = extraerTextoReg(wsEj.getRow(4).getCell(c)).trim().toUpperCase();
+        const txt5 = extraerTextoReg(wsEj.getRow(5).getCell(c)).trim().toUpperCase();
+        if (txt5 === 'PROM' || txt4 === 'PROM') colProm = c;
+        if (txt4 === 'LOGRO') {
+          colLogro = c;
           break;
         }
       }
+
+      const colResumenStart = colLogro + 2;
+      const colResumenEnd = Math.min(totalCols, colLogro + 5);
+
+      for (let c = 4; c < colLogro; c++) {
+        wsEj.getColumn(c).width = c === colProm ? anchoSexoProm : Math.max(wsEj.getColumn(c).width || 6, 6.2);
+      }
       wsEj.getColumn(colProm).width = anchoSexoProm;
-
-      // Alineación uniforme en cabecera y datos de SEXO y PROM
-      [2, colProm].forEach((colIdx) => {
-        [4, 5].forEach((rNum) => {
-          const c = wsEj.getRow(rNum).getCell(colIdx);
-          if (c.value !== "") {
-            c.alignment = {
-              ...(c.alignment || {}),
-              horizontal: "center",
-              vertical: "middle",
-              wrapText: true
-            };
-          }
-        });
-      });
-
-      // Amplía columnas del bloque DOCENTE (K:N) para evitar recorte del nombre
-      for (let c = 11; c <= Math.min(totalCols, 14); c++) {
-        wsEj.getColumn(c).width = Math.max(wsEj.getColumn(c).width || 10, 12.5);
+      wsEj.getColumn(colLogro).width = Math.max(wsEj.getColumn(colLogro).width || 8, 9.0);
+      if (colLogro + 1 <= totalCols) {
+        wsEj.getColumn(colLogro + 1).width = 3.0; // Separador limpio
       }
 
-      // Compacta ligeramente el RESUMEN ESTADÍSTICO (K:N) manteniendo legibilidad
-      wsEj.getColumn(11).width = Math.min(wsEj.getColumn(11).width || 14, 14); // K: NIVELES
-      wsEj.getColumn(12).width = 7; // L: NOTAS
-      wsEj.getColumn(13).width = 7; // M: CANT.
-      wsEj.getColumn(14).width = 7; // N: %
+      if (colResumenStart <= totalCols) wsEj.getColumn(colResumenStart).width = 15.5; // NIVELES
+      if (colResumenStart + 1 <= totalCols) wsEj.getColumn(colResumenStart + 1).width = 9.5; // NOTAS
+      if (colResumenStart + 2 <= totalCols) wsEj.getColumn(colResumenStart + 2).width = 8.5; // CANT.
+      if (colResumenStart + 3 <= totalCols) wsEj.getColumn(colResumenStart + 3).width = 8.5; // %
 
-      // Encabezado principal centrado y alineado
+      // Encabezado principal (fila 1)
       const fila1 = wsEj.getRow(1);
       fila1.height = 30;
-      const cellA1 = fila1.getCell(1);
-      if (cellA1.value) {
-        cellA1.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      for (let c = 1; c <= colLogro; c++) {
+        fila1.getCell(c).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       }
 
-      // Fila 2: ÁREA / GRADO / DOCENTE alineados en vertical
+      // Fila 2: ÁREA / GRADO / DOCENTE (alineación uniforme en todo el ancho de la hoja)
       const fila2 = wsEj.getRow(2);
       fila2.height = 24;
-      [1, 5, 11].forEach((colIdx) => {
-        const c = fila2.getCell(colIdx);
-        if (c.value) {
-          c.alignment = {
-            ...(c.alignment || {}),
-            horizontal: "left",
-            vertical: "middle",
+      for (let c = 1; c <= colResumenEnd; c++) {
+        const cell = fila2.getCell(c);
+        const esGrado = c >= 5 && c <= 7; // ajusta si tu merge de GRADO usa otro rango
+        cell.alignment = {
+          horizontal: esGrado ? 'center' : 'left',
+          vertical: 'middle',
+          wrapText: true
+        };
+      }
+
+      // Fila 3: separador compacto
+      wsEj.getRow(3).height = 10;
+
+      // Cabeceras de tablas (filas 4 y 5) + slate en subcabecera del resumen
+      const fila4 = wsEj.getRow(4);
+      const fila5 = wsEj.getRow(5);
+      fila4.height = 38;
+      fila5.height = 23;
+
+      for (let c = 1; c <= colLogro; c++) {
+        [fila4.getCell(c), fila5.getCell(c)].forEach((cell) => {
+          cell.border = borderThinReg;
+          cell.alignment = {
+            horizontal: c === 3 && cell === fila4.getCell(c) ? 'center' : 'center',
+            vertical: 'middle',
             wrapText: true
           };
-        }
-      });
-
-      // Cabeceras de tablas (filas 4 y 5) centradas y uniformes
-      [4, 5].forEach((rNum) => {
-        const r = wsEj.getRow(rNum);
-        r.height = rNum === 4 ? 36 : 23;
-        r.eachCell((cell) => {
-          if (cell.value !== "") {
-            cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-          }
         });
-      });
+      }
+
+      for (let c = colResumenStart; c <= colResumenEnd; c++) {
+        const c4 = fila4.getCell(c);
+        const c5 = fila5.getCell(c);
+        c4.border = borderThinReg;
+        c5.border = borderThinReg;
+        c4.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        c5.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+        c5.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+        c5.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      }
+
+      // Filas de datos y resumen estadístico dinámico
+      const nivelesClave = [
+        'DESTACADO',
+        'ESPERADO',
+        'LOGRADO',
+        'PROCESO',
+        'EN PROCESO',
+        'INICIO',
+        'EN INICIO',
+        'TOTAL'
+      ];
+
+      let ultimaFilaPrincipal = 5;
+      let primeraFilaResumen = null;
+      let ultimaFilaResumen = null;
 
       wsEj.eachRow((row, rowNumber) => {
-        if (rowNumber === 1) row.height = 30;
-        else if (rowNumber === 2) {
-          row.height = 24;
-          const cellDoc = row.getCell(11);
-          if (cellDoc?.value) {
-            cellDoc.alignment = {
-              ...(cellDoc.alignment || {}),
-              horizontal: "left",
-              vertical: "middle",
-              wrapText: true
+        if (rowNumber <= 5) return;
+
+        const valA = extraerTextoReg(row.getCell(1)).trim();
+        const nombreAlumno = extraerTextoReg(row.getCell(3)).trim();
+        const esFilaAlumno = /^\d+$/.test(valA) || nombreAlumno.length > 0;
+
+        const nivelTxt = colResumenStart <= totalCols
+          ? extraerTextoReg(row.getCell(colResumenStart)).trim().toUpperCase()
+          : '';
+        const esFilaResumen = nivelesClave.includes(nivelTxt);
+
+        if (!esFilaAlumno && !esFilaResumen) {
+          row.height = Math.min(row.height || 18, 18);
+          return;
+        }
+
+        if (esFilaAlumno) {
+          ultimaFilaPrincipal = Math.max(ultimaFilaPrincipal, rowNumber);
+          const lineasNombre = Math.max(1, Math.ceil(nombreAlumno.length / 34));
+          row.height = Math.max(22, lineasNombre * 14 + 6);
+
+          for (let c = 1; c <= colLogro; c++) {
+            const cell = row.getCell(c);
+            cell.border = borderThinReg;
+            cell.alignment = {
+              horizontal: c === 3 ? 'left' : 'center',
+              vertical: 'middle',
+              wrapText: c === 3
             };
           }
-        } else if (rowNumber === 4) row.height = 36;
-        else if (rowNumber === 5) row.height = 23;
-        else if (!row.height) row.height = 19;
+        }
 
-        const valK = String(row.getCell(11).value || "").trim().toUpperCase();
-        if (["DESTACADO", "LOGRADO", "EN PROCESO", "EN INICIO", "TOTAL"].includes(valK)) {
-          row.height = 22;
-          [12, 13, 14].forEach((colIdx) => {
-            const c = row.getCell(colIdx);
-            c.alignment = { horizontal: "center", vertical: "middle", wrapText: false };
-          });
+        if (esFilaResumen && colResumenStart <= totalCols) {
+          primeraFilaResumen = primeraFilaResumen === null ? rowNumber : Math.min(primeraFilaResumen, rowNumber);
+          ultimaFilaResumen = Math.max(ultimaFilaResumen || rowNumber, rowNumber);
+          row.height = Math.max(row.height || 22, 22);
+
+          for (let c = colResumenStart; c <= colResumenEnd; c++) {
+            row.getCell(c).border = borderThinReg;
+          }
+
+          const cellNivel = row.getCell(colResumenStart);
+          const cellNotas = colResumenStart + 1 <= totalCols ? row.getCell(colResumenStart + 1) : null;
+          const cellCant = colResumenStart + 2 <= totalCols ? row.getCell(colResumenStart + 2) : null;
+          const cellPct = colResumenStart + 3 <= totalCols ? row.getCell(colResumenStart + 3) : null;
+
+          cellNivel.alignment = {
+            horizontal: nivelTxt === 'TOTAL' ? 'center' : 'left',
+            vertical: 'middle',
+            wrapText: false
+          };
+
+          if (cellNotas) {
+            cellNotas.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
+          }
+
+          if (cellCant) {
+            const cantRaw = extraerTextoReg(cellCant).replace(/[^\d.-]/g, '').trim();
+            const cantNum = Number(cantRaw);
+            if (cantRaw !== '' && !Number.isNaN(cantNum)) {
+              cellCant.value = cantNum;
+              cellCant.numFmt = '0';
+            }
+            cellCant.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
+          }
+
+          if (cellPct) {
+            const pctRaw = extraerTextoReg(cellPct).replace('%', '').trim();
+            const pctNum = Number(pctRaw);
+            if (pctRaw !== '' && !Number.isNaN(pctNum)) {
+              cellPct.value = pctNum / 100;
+              cellPct.numFmt = '0%';
+            }
+            cellPct.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
+          }
         }
       });
-    }
+     }
 
-    if (nombreHoja === "SIAGIE") {
-      wsEj.getColumn(1).width = 8.5;
-      wsEj.getColumn(2).width = 7.5;
-      wsEj.getColumn(3).width = 36;
-      wsEj.getColumn(4).width = 7.5;
-      wsEj.getColumn(5).width = 56;
-      for (let c = 6; c <= totalCols; c++) {
-        wsEj.getColumn(c).width = c % 2 === 0 ? 7.5 : 56;
+   if (nombreHoja === 'SIAGIE') {
+      const borderSiagie = {
+        top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+        bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+        left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+        right: { style: 'thin', color: { argb: 'FFD1D5DB' } }
+      };
+
+      const numCompetencias = Math.max(1, Math.floor((totalCols - 3) / 2));
+
+      // Anchos compactos, adaptados si el área tiene más de 2 competencias
+      wsEj.getColumn(1).width = 8.2; // A: N° ORDEN
+      wsEj.getColumn(2).width = 6.8; // B: SEXO
+      wsEj.getColumn(3).width = numCompetencias > 2 ? 30 : 33; // C: APELLIDOS Y NOMBRES
+
+      const anchoDesc =
+        numCompetencias <= 1 ? 52 :
+        numCompetencias === 2 ? 42 :
+        numCompetencias === 3 ? 35 : 31;
+
+      for (let c = 4; c <= totalCols; c++) {
+        const esColNL = (c - 4) % 2 === 0;
+        wsEj.getColumn(c).width = esColNL ? 6.8 : anchoDesc;
       }
 
       wsEj.eachRow((row, rowNumber) => {
         if (rowNumber === 1) {
-          row.height = 28;
-          row.eachCell((cell) => {
-            if (cell.value !== "") {
-              cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-            }
-          });
+          row.height = 20;
         } else if (rowNumber === 2) {
-          row.height = 24;
-          row.eachCell((cell) => {
-            if (cell.value !== "") {
-              cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-            }
-          });
-        } else {
-          // Uniformiza altura de filas de alumnos (incluidas las que tienen "AD")
-          const textoE = String(row.getCell(5).value || "").trim();
-          const lineasE = Math.max(1, Math.ceil(textoE.length / 66));
-          row.height = lineasE > 1 ? 30 : 24;
+          row.height = 18;
+        }
 
-          row.eachCell((cell, colNumber) => {
-            if (cell.value === "") return;
-            const esCentrado = colNumber === 1 || colNumber === 2 || colNumber === 4;
+        row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+          cell.border = borderSiagie;
+
+          if (rowNumber <= 2) {
             cell.alignment = {
-              horizontal: esCentrado ? "center" : "left",
-              vertical: "middle",
-              wrapText: colNumber === 5
+              horizontal: 'center',
+              vertical: 'middle',
+              wrapText: true
             };
-          });
+            return;
+          }
+
+          const esColNL = colNumber >= 4 && (colNumber - 4) % 2 === 0;
+          const esColDesc = colNumber >= 5 && (colNumber - 4) % 2 === 1;
+          const txt = extraerTextoCelda(cell).trim();
+
+          if (esColNL && txt !== '') {
+            if (/^\d+(\.\d+)?$/.test(txt)) {
+              const n = Number(txt);
+              cell.value = n;
+              cell.numFmt = Number.isInteger(n) ? '0' : '0.0';
+            }
+            cell.alignment = {
+              horizontal: 'center',
+              vertical: 'middle',
+              wrapText: false
+            };
+          } else if (colNumber === 1 || colNumber === 2) {
+            cell.alignment = {
+              horizontal: 'center',
+              vertical: 'middle',
+              wrapText: false
+            };
+          } else if (colNumber === 3 || esColDesc) {
+            cell.alignment = {
+              horizontal: 'left',
+              vertical: 'middle',
+              wrapText: true
+            };
+          }
+        });
+
+        if (rowNumber >= 3) {
+          let maxLineas = 1;
+          for (let c = 3; c <= totalCols; c++) {
+            const esColDesc = c >= 5 && (c - 4) % 2 === 1;
+            if (c !== 3 && !esColDesc) continue;
+
+            const txt = extraerTextoCelda(row.getCell(c));
+            if (!txt.trim()) continue;
+
+            const ancho = wsEj.getColumn(c).width || 30;
+            // Factor conservador para evitar desborde cuando hay 3+ competencias
+            const lineas = calcularLineasTexto(txt, ancho, c === 3 ? 0.95 : 0.98);
+            if (lineas > maxLineas) maxLineas = lineas;
+          }
+
+          // Alto compacto en 1 línea (18 pt) y crecimiento proporcional sin tope que recorte
+          const altoLinea = 10.5;
+          row.height = maxLineas <= 1 ? 18 : Math.ceil(maxLineas * altoLinea + 7);
         }
       });
+     }
+
+ if (nombreHoja === 'CONSOLIDADO') {
+  const anexoCols = Math.min(totalCols, 16);
+
+  // 1. Medidas por bloque (compactas, con margen suficiente para LOGRO DESTACADO)
+  for (let c = 1; c <= totalCols; c++) {
+    if (c === 1) {
+      wsEj.getColumn(c).width = 24; // antes 20: evita doble línea en "1.1 Institución educativa"
+    } else if (c >= 2 && c <= 11) {
+      wsEj.getColumn(c).width = c % 2 === 0 ? 5.6 : 6.0;
+    } else if (c >= 12 && c <= 20) {
+      wsEj.getColumn(c).width = 5.6;
+    } else {
+      wsEj.getColumn(c).width = 5.4;
+    }
+  }
+
+  const cellLabelIE = wsEj.getCell('A6');
+  cellLabelIE.alignment = {
+    ...(cellLabelIE.alignment || {}),
+    wrapText: false,
+    vertical: 'middle',
+    horizontal: 'left',
+  };
+  wsEj.getRow(6).height = 20;
+
+  const mergesLista = (sheetJS['!merges'] || []).map((m) => ({
+    r1: m.s.r + 1,
+    r2: m.e.r + 1,
+    c1: m.s.c + 1,
+    c2: m.e.c + 1
+  }));
+
+  // Tope real de RESUMEN (cubre hasta 5°B si mergesLista lo trae; si no, usa totalCols)
+  const maxColResumen = Math.max(
+    20,
+    ...mergesLista
+      .filter((m) => m.r1 >= 14 && m.r2 <= 19)
+      .map((m) => m.c2)
+  );
+  const maxColCons = Math.min(totalCols, maxColResumen);
+
+  const anchoQual = (() => {
+    let total = 0;
+    for (let c = 12; c <= maxColCons; c++) total += wsEj.getColumn(c).width || 8;
+    return total;
+  })();
+
+  const colToLetter = (colIdx) => {
+    let n = colIdx;
+    let s = '';
+    while (n > 0) {
+      const m = (n - 1) % 26;
+      s = String.fromCharCode(65 + m) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  };
+
+  // Paleta unificada (teal primario + verde claro para N°/% + blanco en encabezados oscuros)
+  const fillTeal = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+  const fillSubVerde = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCCFBF1' } };
+  const fillFranja = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDFA' } };
+
+  const fontBlanco = { name: 'Calibri', size: 8.6, bold: true, color: { argb: 'FFFFFFFF' } };
+  const fontNivel = { name: 'Calibri', size: 6.8, bold: true, color: { argb: 'FFFFFFFF' } };
+  const fontSub = { name: 'Calibri', size: 8.0, bold: true, color: { argb: 'FF065F46' } };
+  const fontFranja = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF0F766E' } };
+  const fontRojo = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFDC2626' } };
+
+  const bordeSuave = {
+  top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+  bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+  left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+  right: { style: 'thin', color: { argb: 'FFD1D5DB' } }
+};
+
+const aplicarBordeSuaveRango = (ws, r1, r2, c1, c2, colorHex = 'FFD1D5DB') => {
+  const edge = { style: 'thin', color: { argb: colorHex } };
+  for (let r = r1; r <= r2; r++) {
+    const row = ws.getRow(r);
+    for (let c = c1; c <= c2; c++) {
+      const cell = row.getCell(c);
+      cell.border = {
+        top: r === r1 ? edge : (cell.border?.top || edge),
+        bottom: r === r2 ? edge : (cell.border?.bottom || edge),
+        left: c === c1 ? edge : (cell.border?.left || edge),
+        right: c === c2 ? edge : (cell.border?.right || edge)
+      };
+    }
+  }
+};
+
+  const esGrado = (txt) => /^[1-5]°\s*[A-Z]$/i.test(String(txt ?? '').trim());
+
+  const normalizarTextoEncabezado = (txt) => {
+    const limpio = String(txt ?? '').trim();
+    if (!limpio) return '';
+    const u = limpio.toUpperCase();
+    if (u === 'TOTAL') return 'TOTAL';
+    if (u.includes('LOGRO DESTACA')) return 'LOGRO DESTACADO';
+    if (u === 'COMPETENCIA') return 'COMPETENCIA';
+    return limpio;
+  };
+
+  const esEncabezadoDetallado = (textoFila) => {
+    const u = textoFila.toUpperCase();
+    return (
+      u.includes('RESULTADOS CUANTITATIVOS') ||
+      u.includes('LOGRO DESTACADO') ||
+      u.includes('LOGRO DESTACA') ||
+      u.includes('LOGRO ESPERADO') ||
+      u.includes('EN PROCESO') ||
+      u.includes('EN INICIO') ||
+      u.includes('RESULTADOS CUALITATIVOS') ||
+      u === 'COMPETENCIA' ||
+      u === 'N°' ||
+      u === '%'
+    );
+  };
+
+  const convertirNumericosFila = (row, colInicio, colFin, forzarPorcentaje = false) => {
+    for (let c = colInicio; c <= colFin; c++) {
+      const cell = row.getCell(c);
+      const raw = extraerTextoCelda(cell).trim();
+      if (!raw) continue;
+      if (/^\d+%$/.test(raw)) {
+        cell.value = Number(raw.replace('%', '')) / 100;
+        cell.numFmt = '0%';
+      } else if (/^\d+(\.\d+)?$/.test(raw)) {
+        const n = Number(raw);
+        cell.value = n;
+        cell.numFmt = forzarPorcentaje ? '0%' : Number.isInteger(n) ? '0' : '0.0';
+      }
     }
   };
 
-  const wsRegEj = agregarHojaDesdeSheetJS(ws, "REGISTRO");
-  const wsSiaEj = agregarHojaDesdeSheetJS(wsSiagie, "SIAGIE");
-  const wsConsEj = agregarHojaDesdeSheetJS(wsConsolidado, "CONSOLIDADO");
-
-  aplicarAjustesProfesionalesExcelJS(wsRegEj, ws, "REGISTRO");
-  aplicarAjustesProfesionalesExcelJS(wsSiaEj, wsSiagie, "SIAGIE");
-  aplicarAjustesProfesionalesExcelJS(wsConsEj, wsConsolidado, "CONSOLIDADO");
-
-  graficos.forEach((g) => {
-    if (!g?.dataUrl || !g.dataUrl.startsWith("data:image/png;base64,")) return;
-    const base64 = g.dataUrl.split(",")[1];
-    if (!base64) return;
-
-    const filaGrafico = Math.max(0, (Number(g.filaIdx) || 0) + 2);
-    for (let r = filaGrafico + 1; r <= filaGrafico + 9; r++) {
-      const rowImg = wsConsEj.getRow(r);
-      if (!rowImg.height || rowImg.height < 22) rowImg.height = 22;
+  const filasGrafico = new Set();
+  mergesLista.forEach((m) => {
+    if (m.r2 - m.r1 >= 6 && m.c2 - m.c1 >= 10) {
+      for (let r = m.r1; r <= m.r2; r++) filasGrafico.add(r);
     }
-
-    const imageId = excelWb.addImage({ base64, extension: "png" });
-    wsConsEj.addImage(imageId, {
-      tl: { col: 0, row: filaGrafico },
-      ext: { width: 415, height: 210 }
-    });
   });
 
-  const logoInfo = await cargarLogoBase64("/logo.png");
-  if (logoInfo?.base64) {
-    const celdaA1 = wsConsEj.getCell("A1");
-    celdaA1.value = "";
+  // 2. Encabezado superior y DATOS GENERALES (sin bordes)
+  wsEj.getRow(1).height = Math.min(wsEj.getRow(1).height || 42, 42);
+  [2, 3].forEach((rNum) => {
+    const row = wsEj.getRow(rNum);
+    row.height = rNum === 2 ? 22 : 18;
+    for (let c = 1; c <= totalCols; c++) row.getCell(c).border = {};
+    const cell = row.getCell(1);
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.font = {
+      name: 'Calibri',
+      size: rNum === 2 ? 12 : 10.5,
+      bold: true,
+      underline: true,
+      color: { argb: 'FF0F172A' }
+    };
+  });
+  wsEj.getRow(4).height = 7;
 
-    const row1 = wsConsEj.getRow(1);
-    row1.height = Math.max(row1.height || 20, 45);
-
-    const logoId = excelWb.addImage({
-      base64: logoInfo.base64,
-      extension: logoInfo.extension
-    });
-
-    wsConsEj.addImage(logoId, {
-      tl: { col: 0.08, row: 0.08 },
-      ext: { width: 54, height: 54 }
-    });
+  for (let r = 5; r <= 10; r++) {
+    const row = wsEj.getRow(r);
+    row.height = r === 5 ? 19 : 20;
+    for (let c = 1; c <= totalCols; c++) row.getCell(c).border = {};
+    row.getCell(1).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+    row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+    row.getCell(3).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
   }
+  wsEj.getRow(11).height = 7;
+
+  // 3. Detectar rango del ANEXO (A:P)
+  let filaAnexoTit = null;
+  let filaAnexoInfo = null;
+  let filaAnexoCab = null;
+  const filasAnexoAlumnos = [];
+
+  wsEj.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+    const valA = extraerTextoCelda(row.getCell(1)).trim();
+    const textos = [];
+    for (let c = 1; c <= totalCols; c++) {
+      const s = extraerTextoCelda(row.getCell(c)).trim();
+      if (s) textos.push(s);
+    }
+    const joined = textos.join(' ').toUpperCase();
+
+    if (valA.toUpperCase().startsWith('ANEXO:') || joined.includes('ANEXO: RELACIÓN')) {
+      filaAnexoTit = rowNumber;
+    } else if (
+      filaAnexoTit &&
+      !filaAnexoInfo &&
+      (joined.includes('INSTITUCIÓN EDUCATIVA') || joined.includes('INSTITUCION EDUCATIVA'))
+    ) {
+      filaAnexoInfo = rowNumber;
+    } else if (
+      filaAnexoTit &&
+      !filaAnexoCab &&
+      joined.includes('APELLIDOS Y NOMBRES') &&
+      joined.includes('NOMBRE DE LA COMPETENCIA')
+    ) {
+      filaAnexoCab = rowNumber;
+    } else if (filaAnexoCab && /^\d{1,3}$/.test(valA)) {
+      filasAnexoAlumnos.push(rowNumber);
+    }
+  });
+
+  // 4. Formateo limpio de RESUMEN y DETALLADO
+  wsEj.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    if (rowNumber <= 11) return;
+    if (filaAnexoTit && rowNumber >= filaAnexoTit) return;
+
+    const valA = extraerTextoCelda(row.getCell(1)).trim();
+    const upperA = valA.toUpperCase();
+
+    for (let c = maxColCons + 1; c <= totalCols; c++) {
+      row.getCell(c).border = {};
+    }
+
+    if (upperA === 'RESUMEN') {
+      row.getCell(1).font = fontRojo;
+      row.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
+      row.height = 20;
+      return;
+    }
+
+    if (
+      filasGrafico.has(rowNumber) ||
+      upperA.startsWith('REPRESENTACIÓN GRÁFICA') ||
+      upperA.startsWith('REPRESENTACION GRAFICA')
+    ) {
+      for (let c = 1; c <= totalCols; c++) {
+        const cell = row.getCell(c);
+        cell.border = {};
+        if (filasGrafico.has(rowNumber)) limpiarRellenoCelda(cell);
+      }
+      if (!filasGrafico.has(rowNumber)) {
+        row.getCell(1).font = fontFranja;
+        row.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
+        row.height = 20;
+      }
+      return;
+    }
+
+    if (upperA.startsWith('II. RESULTADOS') || upperA.startsWith('III. DETALLADO')) {
+      try { wsEj.unMergeCells(rowNumber, 1, rowNumber, totalCols); } catch (_) {}
+      try { wsEj.mergeCells(rowNumber, 1, rowNumber, maxColCons); } catch (_) {}
+      for (let c = 1; c <= maxColCons; c++) {
+        const cell = row.getCell(c);
+        cell.fill = fillFranja;
+        cell.font = fontFranja;
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+        };
+        cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+      }
+      row.height = 20;
+      return;
+    }
+
+    if (upperA.startsWith('SECCIÓN ') || upperA.startsWith('RESUMEN GENERAL')) {
+      for (let c = 1; c <= totalCols; c++) {
+        const cell = row.getCell(c);
+        limpiarRellenoCelda(cell);
+        cell.border = {};
+      }
+      row.getCell(1).font = fontFranja;
+      row.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
+      row.height = 21;
+      return;
+    }
+
+    // Tabla RESUMEN
+    const filasResumen = new Set([
+      'GRADO',
+      'CANTIDAD',
+      'Total de estudiantes',
+      'Total de evaluados',
+      'No evaluados',
+      'Trasladados'
+    ]);
+
+    if (filasResumen.has(valA)) {
+      const esCabRes = valA === 'GRADO' || valA === 'CANTIDAD';
+      if (!esCabRes) convertirNumericosFila(row, 2, maxColCons, false);
+
+      for (let c = 1; c <= maxColCons; c++) {
+        const cell = row.getCell(c);
+        const txt = extraerTextoCelda(cell).trim();
+        const hasVal = cell.value !== '' && cell.value !== null && cell.value !== undefined;
+        if (!hasVal && !cell.border?.top) continue;
+
+        cell.border = bordeSuave;
+        if (valA === 'GRADO') {
+          cell.fill = fillTeal;
+          cell.font = fontBlanco;
+        } else if (valA === 'CANTIDAD' || txt === 'N°' || txt === '%') {
+          cell.fill = fillSubVerde;
+          cell.font = fontSub;
+        } else if (esGrado(txt)) {
+          cell.fill = fillTeal;
+          cell.font = fontBlanco;
+        }
+        cell.alignment = {
+          horizontal: c === 1 ? 'left' : 'center',
+          vertical: 'middle',
+          wrapText: c === 1 || esCabRes
+        };
+      }
+      row.height = esCabRes ? 20 : 18;
+      return;
+    }
+
+    // Encabezados de DETALLADO
+    const textosFila = [];
+    for (let c = 1; c <= maxColCons; c++) {
+      const s = extraerTextoCelda(row.getCell(c)).trim();
+      if (s) textosFila.push(s);
+    }
+    const filaTexto = textosFila.join(' ');
+
+    if (esEncabezadoDetallado(filaTexto)) {
+      const esFilaNroPct = textosFila.includes('N°') && textosFila.includes('%');
+      const esFilaNiveles =
+        /LOGRO|EN PROCESO|EN INICIO/i.test(filaTexto);
+
+      for (let c = 1; c <= maxColCons; c++) {
+        const cell = row.getCell(c);
+        const norm = normalizarTextoEncabezado(extraerTextoCelda(cell));
+        if (norm) cell.value = norm;
+        const tieneBorde = cell.border?.top || cell.border?.bottom || cell.border?.left || cell.border?.right;
+        if (tieneBorde || norm) {
+          const esCualitativo = c >= 12 && !esFilaNroPct && !esFilaNiveles;
+          cell.fill = esFilaNroPct ? fillSubVerde : fillTeal;
+
+          if (esFilaNroPct) {
+            cell.font = fontSub;
+          } else if (esFilaNiveles && !esCualitativo) {
+            cell.font = fontNivel;
+          } else {
+            cell.font = fontBlanco;
+          }
+
+          cell.border = bordeSuave;
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        }
+      }
+      row.height = esFilaNroPct ? 19 : esFilaNiveles ? 28 : 21;
+      return;
+    }
+
+    // Filas de competencias
+    const qual = extraerTextoCelda(row.getCell(12)).trim();
+    if (qual.length > 0 || (valA && row.getCell(2).value !== '' && row.getCell(2).value !== null)) {
+      convertirNumericosFila(row, 2, 11);
+      for (let c = 1; c <= maxColCons; c++) {
+        const cell = row.getCell(c);
+        limpiarRellenoCelda(cell);
+        cell.border = bordeSuave;
+        cell.alignment = {
+          horizontal: c === 1 || c >= 12 ? 'left' : 'center',
+          vertical: 'middle',
+          wrapText: c === 1 || c >= 12
+        };
+      }
+      const lineasQual = calcularLineasTexto(qual, anchoQual, 1.12);
+      const lineasComp = calcularLineasTexto(valA, wsEj.getColumn(1).width || 26, 1.0);
+      row.height = Math.max(38, Math.max(lineasQual, lineasComp) * 14 + 8);
+      return;
+    }
+
+    const esFilaGrafico =
+      sheetJS?.['!rows']?.[rowNumber - 1]?.hpt === 20 &&
+      !valA &&
+      mergesLista.some((m) => rowNumber >= m.r1 && rowNumber <= m.r2 && m.r2 - m.r1 >= 8);
+
+    if (esFilaGrafico) {
+      for (let c = 1; c <= totalCols; c++) row.getCell(c).border = {};
+      row.height = 20;
+      return;
+    }
+
+    row.height = Math.min(Math.max(row.height || 18, 18), 110);
+  });
+
+  // Propagar fill/font/alineación a celdas esclavas de rangos combinados en DETALLADO
+  const refsAllMerges = new Set([
+    ...Object.keys(wsEj._merges || {}),
+    ...(Array.isArray(wsEj.model?.merges) ? wsEj.model.merges : [])
+  ]);
+  refsAllMerges.forEach((ref) => {
+    const m = String(ref).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+    if (!m) return;
+    const colToNum = (s) => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+    const c1 = colToNum(m[1]);
+    const c2 = colToNum(m[3]);
+    const r1 = Number(m[2]);
+    const r2 = Number(m[4]);
+    if (r1 <= 11 || (filaAnexoTit && r1 >= filaAnexoTit)) return;
+
+    const master = wsEj.getRow(r1).getCell(c1);
+    const masterUp = extraerTextoCelda(master).trim().toUpperCase();
+    if (masterUp.includes('RESULTADOS CUALITATIVOS') || masterUp === 'COMPETENCIA' || esGrado(masterUp)) {
+      for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+          const cell = wsEj.getRow(r).getCell(c);
+          cell.fill = fillTeal;
+          cell.font = fontBlanco;
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        }
+      }
+    }
+  });
+
+  // Limpiar bordes residuales alrededor de imágenes ancladas
+  (wsEj.getImages?.() || []).forEach((img) => {
+    const rIni = Math.floor((img.range?.tl?.nativeRow ?? 0) + 1);
+    const rFin = Math.ceil((img.range?.br?.nativeRow ?? 0) + 1);
+    for (let r = rIni - 1; r <= rFin + 1; r++) {
+      if (r < 1) continue;
+      const row = wsEj.getRow(r);
+      for (let c = 1; c <= totalCols; c++) row.getCell(c).border = {};
+    }
+  });
+
+  aplicarBordeSuaveRango(wsEj, 14, 19, 1, maxColCons, 'FFCBD5E1');
+
+  // 5. ANEXO acotado a A:P (con encabezado teal + texto blanco)
+  if (filaAnexoTit) {
+    const filaAnexoFin =
+      filasAnexoAlumnos.length > 0
+        ? filasAnexoAlumnos[filasAnexoAlumnos.length - 1]
+        : (filaAnexoCab || filaAnexoTit);
+
+    refsAllMerges.forEach((ref) => {
+      const match = String(ref).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+      if (!match) return;
+      const r1 = Number(match[2]);
+      const r2 = Number(match[4]);
+      if (r1 >= filaAnexoTit && r2 <= filaAnexoFin) {
+        try { wsEj.unMergeCells(ref); } catch (_) {}
+      }
+    });
+
+    try { wsEj.mergeCells(filaAnexoTit, 1, filaAnexoTit, anexoCols); } catch (_) {}
+    const rowTit = wsEj.getRow(filaAnexoTit);
+    const cellTit = rowTit.getCell(1);
+    cellTit.value = 'ANEXO: RELACIÓN DE ESTUDIANTES QUE REQUIEREN RECUPERACIÓN';
+    cellTit.font = fontFranja;
+    cellTit.alignment = { horizontal: 'left', vertical: 'middle', wrapText: false };
+    rowTit.height = 22;
+
+    if (filaAnexoInfo) {
+      const rowInfo = wsEj.getRow(filaAnexoInfo);
+      const textoInfoOriginal =
+        extraerTextoCelda(rowInfo.getCell(1)).trim() ||
+        `INSTITUCIÓN EDUCATIVA: 2079-Antonio Raimondi   |   ÁREA: ${String(area || '').trim()}   |   DOCENTE: ${String(docenteReal || '').trim()}   |   BIMESTRE: ${tituloBim}`;
+      try { wsEj.mergeCells(filaAnexoInfo, 1, filaAnexoInfo, anexoCols); } catch (_) {}
+      const cellInfo = rowInfo.getCell(1);
+      cellInfo.value = textoInfoOriginal;
+      cellInfo.font = { name: 'Calibri', size: 8.5, bold: true, color: { argb: 'FF0F172A' } };
+      cellInfo.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+      rowInfo.height = 20;
+      for (let c = 1; c <= anexoCols; c++) rowInfo.getCell(c).border = bordeSuave;
+    }
+
+    const filasACerrar = [...(filaAnexoCab ? [filaAnexoCab] : []), ...filasAnexoAlumnos];
+    filasACerrar.forEach((rNum) => {
+      const esCab = rNum === filaAnexoCab;
+      const row = wsEj.getRow(rNum);
+
+      let valorGradoRescatado = extraerTextoCelda(row.getCell(12)).trim();
+      if (!valorGradoRescatado) {
+        for (let c = 13; c <= totalCols; c++) {
+          const v = extraerTextoCelda(row.getCell(c)).trim();
+          if (v) { valorGradoRescatado = v; break; }
+        }
+      }
+
+      if (anexoCols >= 16) {
+        try { wsEj.mergeCells(rNum, 2, rNum, 6); } catch (_) {}
+        try { wsEj.mergeCells(rNum, 7, rNum, 11); } catch (_) {}
+        try { wsEj.mergeCells(rNum, 12, rNum, 16); } catch (_) {}
+      }
+      if (valorGradoRescatado) row.getCell(12).value = valorGradoRescatado;
+
+      for (let c = 1; c <= anexoCols; c++) {
+        const cell = row.getCell(c);
+        cell.border = bordeSuave;
+        if (esCab) {
+          cell.fill = fillTeal;
+          cell.font = fontBlanco;
+        } else {
+          limpiarRellenoCelda(cell);
+          cell.font = { name: 'Calibri', size: 8.5, bold: false, color: { argb: 'FF0F172A' } };
+        }
+        cell.alignment = {
+          horizontal: c === 1 || c >= 12 ? 'center' : 'left',
+          vertical: 'middle',
+          wrapText: true
+        };
+      }
+
+      const maxLargo = Math.max(
+        extraerTextoCelda(row.getCell(2)).length,
+        extraerTextoCelda(row.getCell(7)).length
+      );
+      row.height = esCab ? 24 : Math.max(21, Math.ceil(maxLargo / 44) * 14 + 6);
+    });
+
+    filasAnexoAlumnos.forEach((rNum, i) => {
+      const cNro = wsEj.getRow(rNum).getCell(1);
+      cNro.value = i + 1;
+      cNro.numFmt = '00';
+    });
+
+    [filaAnexoTit, filaAnexoInfo].filter(Boolean).forEach((rNum) => {
+      const row = wsEj.getRow(rNum);
+      for (let c = anexoCols + 1; c <= totalCols; c++) {
+        const cell = row.getCell(c);
+        cell.value = null;
+        limpiarRellenoCelda(cell);
+        cell.border = {};
+       }
+      });
+
+      void colToLetter(anexoCols);
+     }
+    }
+  }
+
+  // Instanciación única (sin duplicar variables con el tramo anterior)
+  const wsRegEj = agregarHojaDesdeSheetJS(ws, 'REGISTRO');
+  const wsSiaEj = agregarHojaDesdeSheetJS(wsSiagie, 'SIAGIE');
+  const wsConsEj = agregarHojaDesdeSheetJS(wsConsolidado, 'CONSOLIDADO');
+
+  aplicarAjustesProfesionalesExcelJS(wsRegEj, ws, 'REGISTRO');
+  aplicarAjustesProfesionalesExcelJS(wsSiaEj, wsSiagie, 'SIAGIE');
+  aplicarAjustesProfesionalesExcelJS(wsConsEj, wsConsolidado, 'CONSOLIDADO');
+
+  // Gráficos PNG del CONSOLIDADO alineados al bloque reservado
+  graficos.forEach((g) => {
+    if (!g?.dataUrl || !String(g.dataUrl).startsWith('data:image/png;base64,')) return;
+    const base64 = g.dataUrl.split(',')[1];
+    if (!base64) return;
+
+   const filaGrafico = Math.max(0, Number(g.filaIdx) || 0);
+      const filasReservadas = Math.max(13, Number(g.filasReservadas) || 13);
+      for (let r = filaGrafico + 1; r <= filaGrafico + filasReservadas; r++) {
+      const rowImg = wsConsEj.getRow(r);
+      if (!rowImg.height || rowImg.height < 20) rowImg.height = 20;
+    }
+
+    try {
+      const imageId = excelWb.addImage({ base64, extension: 'png' });
+      const anchoImg = 520;
+      const altoImg = 240; // Mantiene la proporción exacta del canvas (520x240)
+      wsConsEj.addImage(imageId, {
+        tl: { col: 0.2, row: filaGrafico + 0.15 },
+        ext: { width: anchoImg, height: altoImg }
+       });
+     } catch (_) {
+      // Continúa si el entorno no admite imágenes
+     }
+   });
+
+  // Logo institucional en A1 de CONSOLIDADO (si existe cargarLogoBase64)
+  if (typeof cargarLogoBase64 === 'function') {
+    try {
+      const logoInfo = await cargarLogoBase64('/logo.png');
+      if (logoInfo?.base64) {
+        const celdaA1 = wsConsEj.getCell('A1');
+        celdaA1.value = '';
+
+        const row1 = wsConsEj.getRow(1);
+        row1.height = Math.max(row1.height || 20, 45);
+
+        const ext = (logoInfo.extension || 'png').toLowerCase();
+        const logoId = excelWb.addImage({
+          base64: logoInfo.base64,
+          extension: ext === 'jpg' ? 'jpeg' : ext
+        });
+
+        wsConsEj.addImage(logoId, {
+          tl: { col: 0.08, row: 0.08 },
+          ext: { width: 54, height: 54 }
+        });
+      }
+     } catch (_) {
+      // Si no se puede cargar el logo, conserva el encabezado textual
+     }
+   }
 
   const buffer = await excelWb.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+  const a = document.createElement('a');
   a.href = url;
-  a.download = nombreArchivo;
+  a.download = nombreArchivo.replace(/[\\/:*?"<>|]/g, '_');
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
   URL.revokeObjectURL(url);
  };
 
@@ -2598,13 +3015,6 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
    }
    };
         
-  const getColorNota = (nota) => {
-    if (nota === 'C') return 'text-red-600';
-    if (nota === 'A') return 'text-blue-600';
-    if (nota === 'AD') return 'text-green-600';
-    return 'text-slate-700';
-  };
- 
   useEffect(() => {
   if (esEstudiante && perfilUsuario?.asignaciones?.length > 0) {
     const miAsignacion = perfilUsuario.asignaciones[0];
@@ -2612,10 +3022,17 @@ const calcularPromedio = useCallback((nombreOrDni, compIdx) => {
   }
   }, [esEstudiante, perfilUsuario]);
 
-return (
-   <div className="flex flex-col min-h-screen bg-slate-50 font-sans text-slate-900">
-        {/* NOTIFICACIÓN */}
-        {mensaje && (
+  const getEstiloOpcionNota = (n) => {
+       if (n <= 10) return { color: '#991b1b', backgroundColor: '#fef2f2', fontWeight: 700 }; // rojo oscuro
+       if (n <= 13) return { color: '#1e3a8a', backgroundColor: '#fffbeb', fontWeight: 700 }; // ámbar oscuro
+       if (n <= 17) return { color: '#1e3a8a', backgroundColor: '#f0fdf4', fontWeight: 700 }; // verde oscuro
+     return { color: '#1e3a8a', backgroundColor: '#eff6ff', fontWeight: 700 }; // azul oscuro (18-20)
+    };
+
+  return (
+     <div className="flex flex-col min-h-screen bg-slate-50 font-sans text-slate-900">
+         {/* NOTIFICACIÓN */}
+         {mensaje && (
           <div className="fixed top-6 right-6 z-[100] bg-slate-900 text-white px-8 py-4 rounded-2xl shadow-2xl flex items-center gap-3">
             <CheckCircle2 className="w-5 h-5 text-green-400" />
              <span className="text-[10px] font-black uppercase tracking-widest">{mensaje.texto}</span>
@@ -2632,7 +3049,7 @@ return (
           </div>
           <div className="flex flex-col gap-2">
           <h1 className="text-2xl md:text-3xl font-black text-green-400 tracking-tighter leading-none">
-            Registro 2026
+            Registro 2027
           </h1>
             {/* Selectores con mejor espaciado y responsividad */}
           <div className="flex flex-wrap gap-2">
@@ -2648,10 +3065,10 @@ return (
       )}
      </select>
      <select 
-      value={area} 
+       value={area}
         onChange={(e) => setArea(e.target.value)}
-         enabled={esEstudiante} 
-          className="bg-green-50 text-green-700 border border-green-200 text-[10px] font-bold px-3 py-2 rounded-xl outline-none focus:ring-2 focus:ring-green-500 transition-all">
+        disabled={esEstudiante}
+         className="bg-green-50 text-green-700 border border-green-200 text-[10px] font-bold px-3 py-2 rounded-xl outline-none focus:ring-2 focus:ring-green-500 transition-all">
           {opcionesPermitidas.areas.length > 0 ? (
            opcionesPermitidas.areas.map(a => <option key={a} value={a}>{a}</option>)
             ) : (
@@ -2816,51 +3233,77 @@ return (
                 estadoActual === 'TRASLADADO' ? 'text-amber-500' :
                 estadoActual === 'INGRESANTE' ? 'text-blue-500' :
                 estadoActual === 'RETIRADO' ? 'text-red-500' : 'text-amber-500'
-              }`}>
+                }`}>
                 {estadoActual}
               </span>
             </div>
           </td>
-          {/* ÁREA DE NOTAS */}
-          {competencias.map((_, cIdx) => (
-            <React.Fragment key={cIdx}>
-              {[1, 2, 3, 4].map(dIdx => {
-                const notaKey = `${dniEst}-${cIdx}-${dIdx}`;
-                const notaValor = notas[notaKey] || "";
-                return (
-                  <td key={dIdx} className="p-0 border-r border-slate-200 w-6 min-w-[22px]">
-                    <select
-                      disabled={esEstudiante}
-                      value={notaValor}
-                      onChange={(e) => setNotas(prev => ({ ...prev, [notaKey]: e.target.value }))}
-                      className={`w-full h-full min-h-[32px] text-center font-bold outline-none appearance-none bg-transparent text-[9px] ${getColorNota(notaValor)}`}>
-                      <option value="">-</option>
-                      <option value="AD">AD</option>
-                      <option value="A">A</option>
-                      <option value="B">B</option>
-                      <option value="C">C</option>
-                    </select>
-                   </td>
-                 );
-               })}
-                <td className={`text-center font-black bg-green-50 border-r border-slate-200 text-[8px] w-7 min-w-[26px] ${getColorNota(calcularPromedio(dniEst, cIdx))}`}>
-                 {calcularPromedio(dniEst, cIdx)}
-                </td>
-                </React.Fragment>
-               ))}
+          {/* ÁREA DE NOTAS (ENTERO 0 - 20) */}
+          {competencias.map((_, cIdx) => {
+          const promComp = calcularPromedio(dniEst, cIdx);
+          return (
+          <React.Fragment key={`comp-${dniEst}-${cIdx}`}>
+          {[1, 2, 3, 4].map((dIdx) => {
+           const notaKey = `${dniEst}-${cIdx}-${dIdx}`;
+           const rawNota = notas[notaKey];
+           const notaEntera = parsearNota20(rawNota);
+           const valorSelect = notaEntera === null ? "" : String(notaEntera);
 
-               {/* LOGRO FINAL */}
-              <td className={`text-center font-black bg-yellow-200 sticky right-0 z-[30] border-l border-yellow-300 text-[9px] w-8 min-w-[32px] ${getColorNota(calcularLogroBimestral(dniEst))}`}>
-              {calcularLogroBimestral(dniEst)}
+          return (
+             <td
+               key={`celda-${notaKey}`}
+               className="p-0 border-r border-slate-200 w-8 min-w-[30px] h-[34px] bg-white">
+               <select
+                disabled={esEstudiante}
+                value={valorSelect}
+                onChange={(e) => {
+                  const val = e.target.value;
+                    setNotas((prev) => ({
+                      ...prev,
+                        [notaKey]: val === '' ? '' : Number(val),
+                          }));
+                            }}
+                            style={{
+                          color: valorSelect === '' ? '#334155' : getEstiloOpcionNota(Number(valorSelect)).color,
+                         }}
+                      className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
+                      valorSelect
+                        )}`}>
+                          <option value="" style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
+                          {OPCIONES_NOTAS_20.map((n) => (
+                          <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>
+                          {n}
+                      </option>
+                    ))}
+                </select>
+                 </td>
+                  );
+                  })}
+                <td
+               className={`text-center bg-green-50 border-r border-slate-200 text-[11px] w-7 min-w-[26px] ${getColorNota(promComp)}`}>
+              {promComp !== null && promComp !== undefined ? promComp : "-"}
               </td>
-             </tr>
-             );
+            </React.Fragment>
+            );
            })}
-          </tbody>
-         </table>
-        </div>
+
+          {/* LOGRO FINAL */}
+          {(() => {
+            const logroFinal = calcularLogroBimestral(dniEst);
+            return (
+              <td className={`text-center font-semibold bg-yellow-200 sticky right-0 z-[30] border-l border-yellow-300 text-[12px] w-8 min-w-[32px] ${getColorNota(logroFinal)}`}>
+                {logroFinal !== null && logroFinal !== undefined ? logroFinal : ""}
+              </td>
+                );
+               })()}
+             </tr>
+            );
+           })}
+         </tbody>
+        </table>
        </div>
       </div>
+     </div>
       {/* MODAL CONFIRMACIÓN */}
        {showConfirm && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-800 backdrop-blur-sm">

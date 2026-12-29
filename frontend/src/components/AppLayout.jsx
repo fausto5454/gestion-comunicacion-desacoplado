@@ -10,6 +10,7 @@ import ReportesPage from '../pages/ReportesPage';
 import AuditoriaPage from '../pages/AuditoriaPage';
 import RegistroCompetencias from '../pages/RegistroCompetencias';
 import IGAEstadistica from '../pages/IGAEstadistica';
+import Comportamiento from '../pages/Comportamiento'; 
 import OrdenMerito from '../pages/OrdenMerito'; 
 
 // ✅ 1. IMPORTACIONES FALTANTES PARA ASISTENCIA
@@ -39,7 +40,7 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
     const userEmail = user?.email || 'N/A';
     const userName = user?.user_metadata?.nombre_completo || user?.email || 'Usuario';
 
-  const fetchUserData = useCallback(async () => {
+    const fetchUserData = useCallback(async () => {
     const emailLimpio = userEmail?.trim().toLowerCase();
     if (!emailLimpio || emailLimpio === 'n/a') return;
 
@@ -154,7 +155,7 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
        fetchUserData();
     }, [fetchUserData]);;
 
-  const fetchUnreadMessages = useCallback(async () => {
+    const fetchUnreadMessages = useCallback(async () => {
     const currentUserId = session?.user?.id;
     if (!currentUserId) return;
 
@@ -184,8 +185,8 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
         )
         .subscribe();
 
-      return () => { supabase.removeChannel(channel); };
-    }, [fetchUnreadMessages]);
+     return () => { supabase.removeChannel(channel); };
+     }, [fetchUnreadMessages]);
 
     // ✅ 2. ACTUALIZACIÓN DEL MAPEO DE VISTAS
     const viewComponents = {
@@ -195,11 +196,12 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
         documentos: DocumentosPage,
         reportes: ReportesPage,
         auditoria: AuditoriaPage,
-        enviar: ComunicacionesPage,
         bandeja: ComunicacionesPage,
         calificaciones: RegistroCompetencias,
+        'centro-de-mensajes': ComunicacionesPage,
         'iga-estadistica': IGAEstadistica,
         'orden-merito': OrdenMerito,
+        'comportamiento': Comportamiento,
         // ASISTENCIA DOCENTE (Solo el nombre del componente, sin < >)
         asistencia: cursoActivo ? AsistenciaAlumnos : PanelAsistencia,
         'consolidado-asistencia': ConsolidadoAsistencia,
@@ -245,8 +247,7 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
                 onLogout={onLogout} 
                 currentView={currentView} 
                 setCurrentView={setCurrentView}
-                onCursoSelect={onCursoSelect} 
-            />
+                onCursoSelect={onCursoSelect}/>
         </div>
 
         {/* Sidebar Mobile */}
@@ -258,12 +259,11 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
                         rol_id={rolID} userName={perfilUsuario?.nombre_completo || userName} userEmail={userEmail} 
                         onLogout={onLogout} currentView={currentView} setCurrentView={setCurrentView}
                         isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen}
-                        onCursoSelect={onCursoSelect}
-                    />
+                        onCursoSelect={onCursoSelect}/>
                 </div>
             </div>
         )}
-
+        
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
             {/* Header */}
             <header className="h-20 flex items-center justify-between bg-green-600 px-4 md:px-8 sticky top-0 z-40 shadow-sm text-white">
@@ -272,10 +272,10 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
                         <Menu className="w-7 h-7" />
                     </button>
                     <h1 className="hidden md:block text-xl font-black tracking-tighter uppercase">
-                        {currentView ? currentView.replace('-', ' ') : 'Cargando...'}
+                        {currentView ? currentView.replace(/-/g, ' ') : 'Cargando...'}
                     </h1>
                 </div>
-
+                
                 <div className="flex items-center gap-1">
                     <div className="flex items-center gap-2 pr-3 border-r border-white/20">
                         <div className="flex flex-col items-end leading-none hidden sm:flex">
@@ -307,21 +307,18 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
              cursoActivo={cursoActivo}
             estudiantes={estudiantes} 
            asistencia={asistencia} 
-           trasladados={trasladados} 
-          />
+           trasladados={trasladados}/>
           ) : currentView === 'calificaciones' ? (
            <RegistroCompetencias 
              perfilUsuario={perfilUsuario} 
                session={session} 
                  areaNombre={cursoActivo?.area} 
-                   gradoSeccion={cursoActivo?.grado} 
-                    />
+                   gradoSeccion={cursoActivo?.grado}/>
                   ) : currentView === 'resumen-estadistico' ? (
                  <ResumenEstadistico 
                  estudiantes={estudiantes} 
                  asistencia={asistencia} 
-                 trasladados={trasladados} 
-                />
+                 trasladados={trasladados}/>
                ) : (
                 renderContent()
                )}

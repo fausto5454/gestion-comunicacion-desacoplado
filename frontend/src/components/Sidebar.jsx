@@ -23,7 +23,7 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
             icon: MessageSquare, 
             roles: [1, 2, 3, 4, 6],
             children: [
-                { name: 'Enviar Mensaje', view: 'enviar', icon: Send, roles: [1, 2, 3, 4] },
+                { name: 'Centro de mensajes', view: 'centro-de-mensajes', icon: Send, roles: [1, 2, 3, 4] },
                 { name: 'Bandeja de Entrada', view: 'bandeja', icon: Inbox, roles: [6] },
             ]
         },
@@ -33,6 +33,7 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
             roles: [1, 2, 3, 6],
             children: [
                 { name: 'Calificaciones', view: 'calificaciones', icon: GraduationCap, roles: [1, 3, 6] },
+                { name: 'Comportamiento', view: 'comportamiento', icon: GraduationCap, roles: [1, 3] },
                 { name: 'Orden de Mérito', view: 'orden-merito', icon: GraduationCap, roles: [1, 3] },
                 { name: 'Asistencia', view: 'asistencia', icon: CalendarCheck, roles: [1, 3] },
                 { name: 'Consolidado Asistencia', view: 'consolidado-asistencia', icon: LayoutGrid, roles: [1, 2, 3, 6] },
@@ -87,7 +88,7 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
             <div className="p-2 flex items-center justify-between border-b-2 border-gray-400 border-gl">
                 <div className="flex items-center justify-center w-full">
                  <img 
-                   src="/sigesa.png" 
+                   src="/sigesa1.png" 
                    alt="Logo SIGESA" 
                    className="w-full max-w-[220px] max-h-20 object-contain transition-all duration-300"
                     />

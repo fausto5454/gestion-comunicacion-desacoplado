@@ -1345,50 +1345,28 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                     </div>
                    </div>
                   {/* TABLA: SOLUCIÓN AL DESPLAZAMIENTO */}
-                <div className="p-2 md:p-4 flex-1 min-w-0">
-               <div className="bg-white border border-slate-200 shadow-2xl rounded-[1.5rem] overflow-hidden">
-               {/* Controles rápidos de scroll horizontal para móvil */}
-               <div className="flex items-center justify-between gap-2 px-2.5 py-1 bg-slate-100 border-b border-slate-200 md:hidden">
-                <span className="text-[9px] font-bold text-slate-600 uppercase whitespace-nowrap">
-                  D1 - D4 y PROM
-                  </span>
-                   <div className="flex items-center gap-1 shrink-0">
-                    <button
-                     type="button"
-                      onClick={() => tablaScrollRef.current?.scrollBy({ left: -220, behavior: 'smooth' })}
-                      className="px-2 py-0.5 rounded bg-white border border-slate-300 text-[9px] font-black text-slate-700">
-                      ← Izq
-                      </button>
-                     <button
-                     type="button"
-                    onClick={() => tablaScrollRef.current?.scrollBy({ left: 220, behavior: 'smooth' })}
-                   className="px-2 py-0.5 rounded bg-emerald-600 text-[9px] font-black text-white">
-                  Der →
-                </button>
-              </div>
-             </div>
-
-            {/* Contenedor con scroll horizontal SOLAMENTE */}
-            <div
-             ref={tablaScrollRef}
-             className="overflow-x-auto custom-scrollbar shadow-xl rounded-lg">
-               <table className="w-max min-w-full border-collapse table-fixed">
-                <colgroup>
-                  <col style={{ width: '36px' }} />
-                  <col className="hidden md:table-column" style={{ width: '36px' }} />
-                  <col style={{ width: '150px' }}/>
-                  {dimensiones.map((_, i) => (
-                   <React.Fragment key={i}>
-                     <col style={{ width: '32px' }} />
-                     <col style={{ width: '32px' }} />
-                     <col style={{ width: '32px' }} />
-                     <col style={{ width: '32px' }} />
-                     <col style={{ width: '34px' }} />
-                  </React.Fragment>
-                  ))}
-                <col style={{ width: '44px' }} />
+                 <div className="p-2 md:p-4 flex-1 min-w-0">
+                <div className="bg-white border border-slate-200 shadow-2xl rounded-[1.5rem] overflow-hidden">
+                {/* Contenedor con scroll horizontal */}
+                <div
+                 ref={tablaScrollRef}
+                  className="relative overflow-x-auto custom-scrollbar">
+                   <table className="w-max min-w-full border-collapse table-fixed">
+                    <colgroup>
+                     <col style={{ width: '36px' }} />
+                     <col className="hidden md:table-column" style={{ width: '36px' }} />
+                     <col style={{ width: '150px' }} />
+                       {dimensiones.map((_, i) => (
+                         <React.Fragment key={i}>
+                           <col style={{ width: '32px' }} />
+                           <col style={{ width: '32px' }} />
+                           <col style={{ width: '32px' }} />
+                           <col style={{ width: '32px' }} />
+                           <col style={{ width: '34px' }} />
+                         </React.Fragment>
+                      ))}
+                   <col style={{ width: '44px' }} />
                </colgroup>
-
               <thead>
               <tr className="bg-slate-600 text-white text-[9px] uppercase font-bold h-9 md:h-10">
               <th

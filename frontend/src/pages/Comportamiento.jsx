@@ -1382,8 +1382,8 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                      <col style={{ width: '32px' }} />
                      <col style={{ width: '32px' }} />
                      <col style={{ width: '32px' }} />
-                     <col className="hidden md:table-column" style={{ width: '32px' }} />
-                     <col className="hidden md:table-column" style={{ width: '32px' }} />
+                     <col style={{ width: '32px' }} />
+                     <col style={{ width: '34px' }} />
                   </React.Fragment>
                   ))}
                 <col style={{ width: '44px' }} />
@@ -1427,11 +1427,11 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
           );
          })}
         <th
-         rowSpan="2"
-          className="p-0.5 w-[44px] min-w-[44px] max-w-[44px] sticky right-0 md:static z-50 bg-yellow-400 text-slate-800 font-black border-l border-b border-yellow-500 text-center text-[7.5px] leading-tight">
-          NOTA FINAL
+        rowSpan="2"
+        className="p-0.5 w-[44px] min-w-[44px] max-w-[44px] sticky right-0 z-50 bg-yellow-400 text-slate-800 font-black border-l border-b border-yellow-500 text-center text-[7.5px] leading-tight shadow-[-3px_0_4px_-2px_rgba(0,0,0,0.2)]">
+        NOTA FINAL
         </th>
-      </tr>
+       </tr>
 
       <tr className="bg-slate-800 text-white text-[9px] text-center uppercase h-7">
        {dimensiones.map((_, i) => (
@@ -1440,8 +1440,8 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
            <th className="w-8 border-r border-green-600/50">D2</th>
            <th className="w-8 border-r border-green-600/50">D3</th>
            <th className="w-8 border-r border-green-600/50">D4</th>
-           <th className="hidden md:table-cell w-8 bg-emerald-500 font-bold border-r border-green-600">
-            PROM
+           <th className="w-9 md:w-8 bg-emerald-500 font-bold border-r border-green-600">
+             PROM
            </th>
         </React.Fragment>
         ))}
@@ -1528,7 +1528,7 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
         })}
 
        <td
-        className={`hidden md:table-cell text-center bg-emerald-50 border-r border-slate-200 text-[10px] md:text-[11px] w-8 min-w-[32px] max-w-[32px] p-0 ${getColorNota(
+        className={`text-center bg-emerald-50 border-r border-slate-200 text-[10px] md:text-[11px] w-9 md:w-8 min-w-[34px] md:min-w-[32px] p-0 ${getColorNota(
          promDim
           )}`}>
            {promDim !== null ? promDim : '-'}
@@ -1539,11 +1539,11 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
 
                       {/* NOTA FINAL */}
                       <td
-                       className={`text-center bg-yellow-200 sticky right-0 md:static z-40 border-l border-yellow-300 text-[12px] md:text-[11px] w-[44px] min-w-[44px] max-w-[44px] ${getColorNota(
+                       className={`text-center bg-yellow-200 sticky right-0 z-40 border-l border-yellow-300 text-[12px] md:text-[11px] w-[44px] min-w-[44px] max-w-[44px] shadow-[-3px_0_4px_-2px_rgba(0,0,0,0.15)] ${getColorNota(
                         promedioGeneral
                         )}`}>
                        {promedioGeneral !== null ? promedioGeneral : '-'}
-                    </td>
+                     </td>
                    </tr>
                   );
                 })}

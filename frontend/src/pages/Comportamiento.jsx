@@ -1420,7 +1420,7 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                 <th className="w-8 border-r border-b border-green-600/50">D2</th>
                 <th className="w-8 border-r border-b border-green-600/50">D3</th>
                 <th className="w-8 border-r border-b border-green-600/50">D4</th>
-                <th className="w-9 md:w-8 bg-emerald-500 font-bold border-r border-b border-green-600 text-white">
+                <th className="w-8 md:w-8 bg-emerald-500 font-bold border-r border-b border-green-600 text-white">
                   PROM
                 </th>
               </React.Fragment>
@@ -1498,54 +1498,41 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                         const valorSelect = notaEntera === null ? '' : String(notaEntera);
 
                         return (
-                          <td
-                            key={notaKey}
-                            className="p-0 h-9 bg-white border-r border-b border-slate-200 w-8 min-w-[32px]">
+                            <td
+                              key={`celda-${notaKey}`}
+                             className="p-0 border-r border-slate-200 w-8 min-w-[30px] h-[34px] bg-white">
                             <select
-                              disabled={esEstudiante}
-                              value={valorSelect}
+                            disabled={esEstudiante}
+                            value={valorSelect}
                               onChange={(e) => {
                                 const val = e.target.value;
-                                setNotas((prev) => ({
-                                  ...prev,
-                                  [notaKey]: val === '' ? '' : Number(val),
-                                }));
-                              }}
-                              style={{
-                                color:
-                                  valorSelect === ''
-                                    ? '#334155'
-                                    : getEstiloOpcionNota(Number(valorSelect)).color,
-                              }}
-                              className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none md:appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
-                                valorSelect
-                              )}`}>
-                              <option
-                                value=""
-                                style={{
-                                  color: '#181f29',
-                                  backgroundColor: '#eee0e0',
-                                  fontWeight: 700,
-                                }}>-</option>
-                              {OPCIONES_NOTAS_20.map((n) => (
-                                <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>
-                                  {n}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
+                                  setNotas((prev) => ({
+                                   ...prev,
+                                    [notaKey]: val === '' ? '' : Number(val),
+                                    }));
+                                  }}
+                                 style={{
+                                 color: valorSelect === '' ? '#334155' : getEstiloOpcionNota(Number(valorSelect)).color,
+                                  }}
+                                   className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
+                                     valorSelect
+                                    )}`}>
+                                    <option value="" style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
+                                  {OPCIONES_NOTAS_20.map((n) => (
+                                <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>{n}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
                         );
-                      })}
-
-                      <td
-                        className={`text-center bg-emerald-50 border-r border-b border-slate-200 text-[10px] md:text-[11px] w-9 md:w-8 min-w-[34px] md:min-w-[32px] p-0 ${getColorNota(
-                          promDim
-                        )}`}>
-                        {promDim !== null ? promDim : '-'}
-                      </td>
-                    </React.Fragment>
-                  );
-                })}
+                         })}
+                          <td
+                          className={`text-center bg-green-50 border-r border-slate-200 text-[11px] w-7 min-w-[26px] ${getColorNota(promDim)}`}>
+                          {promDim !== null && promDim !== undefined ? promDim : "-"}
+                          </td>
+                        </React.Fragment>
+                      );
+                  })}
 
                 {/* NOTA FINAL */}
                 <td

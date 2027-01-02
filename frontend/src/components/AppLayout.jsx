@@ -5,13 +5,15 @@ import { Menu, Bell } from 'lucide-react';
 import DashboardPage from '../pages/DashboardPage';
 import UsuariosPage from '../pages/UsuariosPage';
 import ComunicacionesPage from '../pages/ComunicacionesPage';
-import DocumentosPage from '../pages/DocumentosPage';
-import ReportesPage from '../pages/ReportesPage';
+import RepositorioArchivos from '../pages/RepositorioArchivos';
+import ReporteComunicaciones from '../pages/ReporteComunicaciones';
 import AuditoriaPage from '../pages/AuditoriaPage';
 import RegistroCompetencias from '../pages/RegistroCompetencias';
 import IGAEstadistica from '../pages/IGAEstadistica';
 import Comportamiento from '../pages/Comportamiento'; 
 import OrdenMerito from '../pages/OrdenMerito'; 
+import ConsolidadoAreaGrado from '../pages/ConsolidadoAreaGrado';
+import EstadisticaAnual from '../pages/EstadisticaAnual';
 
 // ✅ 1. IMPORTACIONES FALTANTES PARA ASISTENCIA
 import AsistenciaAlumnos from './AsistenciaAlumnos';
@@ -193,15 +195,18 @@ const AppLayout = ({ session, onLogout, currentView, setCurrentView, onCursoSele
         dashboard: DashboardPage,
         usuarios: UsuariosPage,
         comunicaciones: ComunicacionesPage,
-        documentos: DocumentosPage,
-        reportes: ReportesPage,
         auditoria: AuditoriaPage,
         bandeja: ComunicacionesPage,
         calificaciones: RegistroCompetencias,
         'centro-de-mensajes': ComunicacionesPage,
+        'repositorio-archivos': RepositorioArchivos,
+        'reporte-comunicaciones': ReporteComunicaciones,
         'iga-estadistica': IGAEstadistica,
         'orden-merito': OrdenMerito,
+        'consolidado-area-grado': ConsolidadoAreaGrado,
+        'estadistica-anual': EstadisticaAnual,
         'comportamiento': Comportamiento,
+        
         // ASISTENCIA DOCENTE (Solo el nombre del componente, sin < >)
         asistencia: cursoActivo ? AsistenciaAlumnos : PanelAsistencia,
         'consolidado-asistencia': ConsolidadoAsistencia,

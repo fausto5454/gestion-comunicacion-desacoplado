@@ -7,7 +7,7 @@ import { supabase } from '../config/supabaseClient';
 import { toast, Toaster } from 'sonner';
 import { registrarAuditoria } from '../services/auditoriaService';
 
-const DocumentosPage = ({ session }) => {
+const RepositorioArchivos = ({ session }) => {
     const userId = session?.user?.id;
     const [documentos, setDocumentos] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -313,4 +313,4 @@ const DocumentosPage = ({ session }) => {
     );
 };
 
-export default DocumentosPage;
+export default RepositorioArchivos;

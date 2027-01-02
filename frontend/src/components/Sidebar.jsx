@@ -3,9 +3,7 @@ import React, { useState } from 'react';
 import { 
     LayoutDashboard, Users, Send, Inbox, FileText, BarChart, 
     ShieldCheck, X, GraduationCap, CalendarCheck, Bell, LogOut, 
-    Loader2, ChevronDown, ChevronRight, MessageSquare, BookOpen, FolderTree, LayoutGrid, FileSpreadsheet 
-} from 'lucide-react';
-import { COLOR_IE_GREEN_LIGHT, COLOR_IE_GREEN } from '../styles/CustomStyles';
+    Loader2, ChevronDown, ChevronRight, MessageSquare, BookOpen, Award, FolderTree, LayoutGrid, FileSpreadsheet, ClipboardCheck, BarChart3} from 'lucide-react';
 
 const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isSidebarOpen, setIsSidebarOpen }) => {
     const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -51,13 +49,22 @@ const Sidebar = ({ rol_id, userName, userEmail, setCurrentView, currentView, isS
                 { name: 'Resumen Estadístico', view: 'resumen-estadistico', icon: BarChart, roles: [1, 5] },
             ]
         },
+         { 
+            name: 'Informe Gestión Anual', 
+            icon: ClipboardCheck, 
+            roles: [1, 2, 3, 5],
+            children: [
+                { name: 'Consolidado Área y Grado', view: 'consolidado-area-grado', icon: BarChart3, roles: [1, 5] },
+                { name: 'Estadística Anual', view: 'estadistica-anual', icon: BarChart, roles: [1, 5] },
+            ]
+        },
         { 
-            name: 'Reportes', 
+            name: 'Reportes y Archivos', 
             icon: FolderTree, 
             roles: [1, 2, 3, 4],
             children: [
-                { name: 'Documentos', view: 'documentos', icon: FileText, roles: [1, 2, 3, 4] },
-                { name: 'Reportes', view: 'reportes', icon: BarChart, roles: [1, 2] },
+                { name: 'Repositorio de Archivos', view: 'repositorio-archivos', icon: FileText, roles: [1, 2, 3, 4] },
+                { name: 'Reporte Comunicaciones', view: 'reporte-comunicaciones', icon: Award, roles: [1, 2] },
             ]
         },
         { 

@@ -7,7 +7,7 @@ import LoginPage from './pages/LoginPage';
 // Módulos (Asegúrate de que las rutas sean correctas)
 import ComunicacionesPage from './pages/ComunicacionesPage'; 
 import ComunicacionesEstudiante from './pages/ComunicacionesEstudiante'; 
-import ReportesPage from './pages/ReportesPage'; 
+import ReporteComunicaciones from './pages/ReporteComunicaciones'; 
 import RegistroCompetencias from './pages/RegistroCompetencias';
 import IGAEstadistica from './pages/IGAEstadistica';
 import AuditoriaPage from './pages/AuditoriaPage';
@@ -127,7 +127,7 @@ const App = () => {
               gradoSeccion={cursoActivo.grado}
             />
           ) : currentView === 'reportes' ? (
-            <ReportesPage />
+            <ReporteComunicaciones />
           ) : currentView === 'auditoria' ? (
             <AuditoriaPage />
           ) : currentView === 'bandeja' ? (

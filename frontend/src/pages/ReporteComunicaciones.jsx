@@ -9,7 +9,7 @@ import ExportarReportes from "../components/reportes/ExportarReportes";
 import TablaReportes from "../components/reportes/TablaReportes";
 import { agruparPorUsuario } from "../utils/reportesUtils";
 
-const ReportesPage = () => {
+const ReporteComunicaciones = () => {
   const [loading, setLoading] = useState(true);
   const [datosTabla, setDatosTabla] = useState([]); // ✅ Inicializado como array
   const [stats, setStats] = useState({
@@ -23,48 +23,60 @@ const ReportesPage = () => {
   const fetchReportes = useCallback(async () => {
   setLoading(true);
   try {
-    // Definimos la cadena de selección en una sola línea, sin espacios ni comentarios
-    // Corregido: dni_estudiante en minúsculas
-   const selectStr = "id_comunicacion, titulo, mensaje, remitente_id, fecha_envio, estado, prioridad";
-
-    const { data, error } = await supabase
+    let query = supabase
       .from("comunicaciones")
-      .select(selectStr);
+      .select(
+        "id_comunicacion, titulo, mensaje, remitente_id, matricula_id, usuario_destino_id, fecha_envio, estado, prioridad, fecha_lectura, archivo_url, tipo_envio, es_global, tipo_destino, identificador_destino"
+      )
+      .order("fecha_envio", { ascending: false });
 
-    if (error) {
-      // Si el error persiste, verifica si en la tabla 'matriculas' la columna es 'dni_estudiante'
-      console.error("Detalle del error:", error);
-      throw error;
-    }
+    if (fechaInicio) query = query.gte("fecha_envio", `${fechaInicio}T00:00:00`);
+    if (fechaFin) query = query.lte("fecha_envio", `${fechaFin}T23:59:59.999`);
+    if (estado && estado !== "todos") query = query.eq("estado", estado);
 
-   if (data) {
-   const datosListos = data.map(reg => ({
-    ...reg,
-    nombre_emisor: reg.remitente?.nombre_completo || 'Sistema',
-    nombre_receptor: reg.destinatario?.estudiante?.nombre_completo 
-                     || `DNI: ${reg.destinatario?.DNI_estudiante || 'N/A'}`
-  }));
+    const { data, error } = await query;
+    if (error) throw error;
 
-  // IMPORTANTÍSIMO: Usa el mismo nombre de la variable definida arriba
-  setDatosTabla(datosListos); 
+    const rows = data ?? [];
+    const datosListos = rows.map((reg) => {
+      const esLeido =
+        Boolean(reg.fecha_lectura) ||
+        String(reg.estado ?? "").trim().toLowerCase() === "leído" ||
+        String(reg.estado ?? "").trim().toLowerCase() === "leido";
 
-  const resumen = agruparPorUsuario(datosListos);
-  
-  setStats({
-    total: data.length,
-    enviados: data.length,
-    recibidos: 0, 
-    leidos: data.filter(m => String(m.estado).toLowerCase().includes("leíd")).length,
-    noLeidos: data.filter(m => !String(m.estado).toLowerCase().includes("leíd")).length,
-    ...resumen
-  });
-  }
-  } catch (error) {
-    console.error("❌ Error en Reportes:", error.message);
+      return {
+        ...reg,
+        es_leido: esLeido,
+        estado_normalizado: esLeido ? "leído" : "no leído",
+        nombre_emisor: reg.remitente?.nombre_completo || "Sistema",
+        nombre_receptor: reg.es_global
+          ? `Masivo (${reg.identificador_destino || "GENERAL"})`
+          : reg.destinatario?.estudiante?.nombre_completo || "Sin asignar",
+      };
+    });
+
+    setDatosTabla(datosListos);
+
+    const resumen = agruparPorUsuario(datosListos) ?? {};
+    const leidos = datosListos.filter((m) => m.es_leido).length;
+    const noLeidos = datosListos.length - leidos;
+
+    setStats({
+      recibidos: 0,
+      ...resumen,
+      total: datosListos.length,
+      enviados: datosListos.length,
+      leidos,
+      noLeidos,
+    });
+  } catch (err) {
+    console.error("❌ Error en Reportes:", err.message);
+    setDatosTabla([]);
+    setStats({ total: 0, enviados: 0, recibidos: 0, leidos: 0, noLeidos: 0 });
   } finally {
     setLoading(false);
   }
-  }, [supabase]);
+  }, [fechaInicio, fechaFin, estado]);
   
   useEffect(() => {
     fetchReportes();
@@ -88,7 +100,7 @@ const ReportesPage = () => {
         <header className="mb-8">
           <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
             <BarChart2 className="text-green-600 w-8 h-8" />
-            Reportes del Sistema
+            Reportes de comunicaciones
           </h1>
           <p className="text-gray-500 mt-1">
             Visualiza y exporta el rendimiento de las {stats.total} comunicaciones encontradas.
@@ -167,4 +179,4 @@ const ReportesPage = () => {
   );
 };
 
-export default ReportesPage;
+export default ReporteComunicaciones;

@@ -1,18 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import {
-    Send,
-    X,
-    Megaphone,
-    ChevronRight,
-    Clock,
-    CheckCircle,
-    AlertCircle,
-    Loader2,
-    Trash2,
-    AlertTriangle,
-    Paperclip,
-    Inbox,
-} from 'lucide-react';
+import {Send, X, Megaphone, ChevronRight, Clock, CheckCircle, AlertCircle, Loader2, Trash2, AlertTriangle, Paperclip, Inbox} from 'lucide-react';
 import { supabase } from '../config/supabaseClient';
 import { toast, Toaster } from 'sonner';
 import Select from 'react-select';

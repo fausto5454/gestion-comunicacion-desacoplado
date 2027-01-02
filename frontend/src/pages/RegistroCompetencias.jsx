@@ -3156,7 +3156,7 @@ const aplicarBordeSuaveRango = (ws, r1, r2, c1, c2, colorHex = 'FFD1D5DB') => {
             {c}
              </th>
               ))}
-             <th rowSpan="2" className="p-0.5 w-10 sticky right-0 z-50 bg-yellow-400 text-slate-800 font-black border-l border-b border-yellow-500 text-center text-[9px]">
+             <th rowSpan="2"  className="p-0.5 w-[44px] min-w-[44px] max-w-[44px] sticky right-0 z-50 bg-yellow-400 text-slate-800 font-black border-l border-b border-yellow-500 text-center text-[9px] leading-tight">
             LOGRO
           </th>
         </tr>
@@ -3164,11 +3164,11 @@ const aplicarBordeSuaveRango = (ws, r1, r2, c1, c2, colorHex = 'FFD1D5DB') => {
           {competencias.map((_, i) => (
             <React.Fragment key={i}>
              {/* Columnas D1-D4 más anchas en escritorio */}
-              <th className="w-8 border-r border-green-600/50">D1</th>
-              <th className="w-8 border-r border-green-600/50">D2</th>
-              <th className="w-8 border-r border-green-600/50">D3</th>
-              <th className="w-8 border-r border-green-600/50">D4</th>
-              <th className="w-8 bg-emerald-500 font-bold border-r border-green-600">PROM</th>
+              <th className="w-8 border-r border-slate-400">D1</th>
+              <th className="w-8 border-r border-slate-400">D2</th>
+              <th className="w-8 border-r border-slate-400">D3</th>
+              <th className="w-8 border-r border-slate-400">D4</th>
+              <th className="w-8 bg-emerald-500 font-bold border-r border-slate-400">PROM</th>
             </React.Fragment>
             ))}
           </tr>
@@ -3243,45 +3243,42 @@ const aplicarBordeSuaveRango = (ws, r1, r2, c1, c2, colorHex = 'FFD1D5DB') => {
           const promComp = calcularPromedio(dniEst, cIdx);
           return (
           <React.Fragment key={`comp-${dniEst}-${cIdx}`}>
-          {[1, 2, 3, 4].map((dIdx) => {
-           const notaKey = `${dniEst}-${cIdx}-${dIdx}`;
-           const rawNota = notas[notaKey];
-           const notaEntera = parsearNota20(rawNota);
-           const valorSelect = notaEntera === null ? "" : String(notaEntera);
+          {[1, 2, 3, 4].map((cIdx) => {
+           const notaKey = `${dniEst}-${cIdx}-${cIdx}`;
+           const notaEntera = parsearNota20(notas[notaKey]);
+           const valorSelect = notaEntera === null ? '' : String(notaEntera);
 
-          return (
-             <td
-               key={`celda-${notaKey}`}
-               className="p-0 border-r border-slate-200 w-8 min-w-[30px] h-[34px] bg-white">
-               <select
+        return (
+            <td
+             key={`celda-${notaKey}`}
+             className="p-0 border-r border-b border-slate-300 w-8 min-w-[30px] h-[34px] bg-white">
+              <select
                 disabled={esEstudiante}
                 value={valorSelect}
                 onChange={(e) => {
-                  const val = e.target.value;
-                    setNotas((prev) => ({
-                      ...prev,
-                        [notaKey]: val === '' ? '' : Number(val),
-                          }));
-                            }}
-                            style={{
-                          color: valorSelect === '' ? '#334155' : getEstiloOpcionNota(Number(valorSelect)).color,
-                         }}
-                      className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
-                      valorSelect
-                        )}`}>
-                          <option value="" style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
-                          {OPCIONES_NOTAS_20.map((n) => (
-                          <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>
-                          {n}
-                      </option>
-                    ))}
-                </select>
-                 </td>
-                  );
-                  })}
-                <td
-               className={`text-center bg-green-50 border-r border-slate-200 text-[11px] w-7 min-w-[26px] ${getColorNota(promComp)}`}>
-              {promComp !== null && promComp !== undefined ? promComp : "-"}
+                 const val = e.target.value;
+                 setNotas((prev) => ({
+                ...prev,
+               [notaKey]: val === '' ? '' : Number(val),
+             }));
+            }}
+           style={{
+            color: valorSelect === '' ? '#334155' : getEstiloOpcionNota(Number(valorSelect)).color,
+            }}
+           className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
+           valorSelect
+             )}`}>
+              <option value="" style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
+              {OPCIONES_NOTAS_20.map((n) => (
+               <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>{n}</option>
+                  ))}
+                 </select>
+                </td>
+                );
+              })}
+              <td
+                className={`text-center bg-green-50 border-r border-b border-slate-300 text-[11px] w-7 min-w-[26px] ${getColorNota(promComp)}`}>
+                {promComp !== null && promComp !== undefined ? promComp : "-"}
               </td>
             </React.Fragment>
             );
@@ -3291,8 +3288,8 @@ const aplicarBordeSuaveRango = (ws, r1, r2, c1, c2, colorHex = 'FFD1D5DB') => {
           {(() => {
             const logroFinal = calcularLogroBimestral(dniEst);
             return (
-              <td className={`text-center font-semibold bg-yellow-200 sticky right-0 z-[30] border-l border-yellow-300 text-[12px] w-8 min-w-[32px] ${getColorNota(logroFinal)}`}>
-                {logroFinal !== null && logroFinal !== undefined ? logroFinal : ""}
+              <td  className={`text-center bg-yellow-200 sticky right-0 z-40 border-l border-r border-b border-amber-300/80 text-[12px] md:text-[11px] w-[44px] min-w-[44px] max-w-[44px] ${getColorNota(logroFinal)}`}>
+                {logroFinal !== null && logroFinal !== undefined ? logroFinal : "-"}
               </td>
                 );
                })()}

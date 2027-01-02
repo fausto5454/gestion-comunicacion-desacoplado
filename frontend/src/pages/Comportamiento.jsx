@@ -1351,7 +1351,7 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                   <div
                     ref={tablaScrollRef}
                      className="relative overflow-x-auto custom-scrollbar">
-                     <table className="w-max min-w-full border-separate border-spacing-0 table-fixed">
+                     <table className="w-max md:w-full border-collapse table-auto">
                        <colgroup>
                          <col style={{ width: '36px' }} />
                          <col className="hidden md:table-column" style={{ width: '36px' }} />
@@ -1362,7 +1362,7 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                                 <col style={{ width: '32px' }} />
                                 <col style={{ width: '32px' }} />
                                 <col style={{ width: '32px' }} />
-                                <col style={{ width: '34px' }} />
+                                <col style={{ width: '32px' }} />
                              </React.Fragment>
                            ))}
                          <col style={{ width: '44px' }} />
@@ -1408,7 +1408,7 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
 
             <th
               rowSpan="2"
-              className="p-0.5 w-[44px] min-w-[44px] max-w-[44px] sticky right-0 z-50 bg-yellow-400 text-slate-800 font-black border-l border-b border-yellow-500 text-center text-[7.5px] leading-tight">
+              className="p-0.5 w-[44px] min-w-[44px] max-w-[44px] sticky right-0 z-50 bg-yellow-400 text-slate-800 font-black border-l border-b border-yellow-500 text-center text-[9px] leading-tight">
               NOTA FINAL
             </th>
           </tr>
@@ -1416,11 +1416,11 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
           <tr className="bg-slate-800 text-white text-[9px] text-center uppercase h-7">
             {dimensiones.map((_, i) => (
               <React.Fragment key={i}>
-                <th className="w-8 border-r border-b border-green-600/50">D1</th>
-                <th className="w-8 border-r border-b border-green-600/50">D2</th>
-                <th className="w-8 border-r border-b border-green-600/50">D3</th>
-                <th className="w-8 border-r border-b border-green-600/50">D4</th>
-                <th className="w-8 md:w-8 bg-emerald-500 font-bold border-r border-b border-green-600 text-white">
+                <th className="w-8 border-r border-b border-slate-400">D1</th>
+                <th className="w-8 border-r border-b border-slate-400">D2</th>
+                <th className="w-8 border-r border-b border-slate-400">D3</th>
+                <th className="w-8 border-r border-b border-slate-400">D4</th>
+                <th className="w-8 md:w-8 bg-emerald-500 font-bold border-r border-b border-slate-400 text-white">
                   PROM
                 </th>
               </React.Fragment>
@@ -1493,51 +1493,50 @@ const getEstiloSexoExcel = (sexo, zebraFill, borderThin) => {
                   return (
                     <React.Fragment key={`dim-${dniEst}-${dimIdx}`}>
                       {[1, 2, 3, 4].map((dIdx) => {
-                        const notaKey = `${dniEst}-${dimIdx}-${dIdx}`;
-                        const notaEntera = parsearNota20(notas[notaKey]);
-                        const valorSelect = notaEntera === null ? '' : String(notaEntera);
+                       const notaKey = `${dniEst}-${dimIdx}-${dIdx}`;
+                       const notaEntera = parsearNota20(notas[notaKey]);
+                       const valorSelect = notaEntera === null ? '' : String(notaEntera);
 
-                        return (
-                            <td
-                              key={`celda-${notaKey}`}
-                             className="p-0 border-r border-slate-200 w-8 min-w-[30px] h-[34px] bg-white">
-                            <select
-                            disabled={esEstudiante}
-                            value={valorSelect}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                  setNotas((prev) => ({
-                                   ...prev,
-                                    [notaKey]: val === '' ? '' : Number(val),
-                                    }));
-                                  }}
-                                 style={{
-                                 color: valorSelect === '' ? '#334155' : getEstiloOpcionNota(Number(valorSelect)).color,
-                                  }}
-                                   className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
-                                     valorSelect
-                                    )}`}>
-                                    <option value="" style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
-                                  {OPCIONES_NOTAS_20.map((n) => (
-                                <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>{n}
-                              </option>
-                            ))}
-                          </select>
+                   return (
+                       <td
+                        key={`celda-${notaKey}`}
+                         className="p-0 border-r border-b border-slate-300 w-8 min-w-[30px] h-[34px] bg-white">
+                          <select
+                           disabled={esEstudiante}
+                           value={valorSelect}
+                           onChange={(e) => {
+                           const val = e.target.value;
+                           setNotas((prev) => ({
+                          ...prev,
+                         [notaKey]: val === '' ? '' : Number(val),
+                       }));
+                     }}
+                  style={{
+                  color: valorSelect === '' ? '#334155' : getEstiloOpcionNota(Number(valorSelect)).color,
+                  }}
+                  className={`w-full h-9 text-center text-[10px] md:text-[11px] font-bold bg-transparent outline-none appearance-none cursor-pointer focus:bg-emerald-50 ${getColorNota(
+                  valorSelect
+                  )}`}>
+                  <option value="" style={{ color: '#181f29', backgroundColor: '#eee0e0', fontWeight: 700 }}>-</option>
+                  {OPCIONES_NOTAS_20.map((n) => (
+                  <option key={n} value={String(n)} style={getEstiloOpcionNota(n)}>{n}</option>
+                   ))}
+                  </select>
+                   </td>
+                      );
+                       })}
+                        <td
+                         className={`text-center bg-green-50 border-r border-b border-slate-300 text-[11px] w-7 min-w-[26px] ${getColorNota(promDim)}`}>
+                         {promDim !== null && promDim !== undefined ? promDim : "-"}
                         </td>
-                        );
-                         })}
-                          <td
-                          className={`text-center bg-green-50 border-r border-slate-200 text-[11px] w-7 min-w-[26px] ${getColorNota(promDim)}`}>
-                          {promDim !== null && promDim !== undefined ? promDim : "-"}
-                          </td>
                         </React.Fragment>
                       );
                   })}
 
                 {/* NOTA FINAL */}
                 <td
-                  className={`text-center bg-yellow-200 sticky right-0 z-40 border-l border-b border-yellow-300 text-[12px] md:text-[11px] w-[44px] min-w-[44px] max-w-[44px] ${getColorNota(
-                    promedioGeneral
+                  className={`text-center bg-yellow-200 sticky right-0 z-40 border-l border-r border-b border-amber-300/80 text-[12px] md:text-[11px] w-[44px] min-w-[44px] max-w-[44px] ${getColorNota(
+                  promedioGeneral
                   )}`}>
                   {promedioGeneral !== null ? promedioGeneral : '-'}
                  </td>
